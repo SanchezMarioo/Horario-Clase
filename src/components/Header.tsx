@@ -86,6 +86,7 @@ export default function Header({
             {isAdmin && (
               <Link
                 href="/admin"
+                prefetch={false}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--rule-medium)] text-[var(--sig-active)] hover:border-[var(--sig-active)] text-xs font-medium transition-colors"
               >
                 <ShieldCheck size={14} />

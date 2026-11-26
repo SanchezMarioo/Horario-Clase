@@ -313,12 +313,15 @@ export default function AdminDashboard({
     (s) => s.userId === selectedStudentKey || s.userEmail === selectedStudentKey
   );
 
+  const selectedEmailLower = selectedStudentSummary?.userEmail?.trim().toLowerCase();
+
   const activeRecords = isAllStudents
     ? records
     : records.filter(
         (r) =>
           r.createdBy === selectedStudentKey ||
-          r.createdByEmail === selectedStudentKey
+          r.createdByEmail === selectedStudentKey ||
+          Boolean(selectedEmailLower && r.createdByEmail?.trim().toLowerCase() === selectedEmailLower)
       );
 
   // Estadísticas individuales calculadas sobre los registros activos del alumno

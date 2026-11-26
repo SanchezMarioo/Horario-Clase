@@ -107,7 +107,8 @@ export function computeStudentSummariesFromRecords(
   const studentMap = new Map<string, AbsenceRecord[]>();
 
   for (const record of allRecords) {
-    const studentKey = record.createdBy || record.createdByEmail || 'anonimo';
+    const normalizedEmail = record.createdByEmail?.trim().toLowerCase();
+    const studentKey = normalizedEmail || record.createdBy || 'anonimo';
     const list = studentMap.get(studentKey);
     if (list) {
       list.push(record);

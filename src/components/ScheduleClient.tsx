@@ -45,6 +45,15 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
 
   const lastUserIdRef = useRef<string | null>(initialData.userId);
 
+  // Sincronizar estado si Next.js entrega nuevos props SSR al volver desde /admin
+  useEffect(() => {
+    setAbsenceStatsMap(initialData.statsMap);
+    setUpcomingEvents(initialData.upcomingEvents);
+    setAllEvents(initialData.allEvents);
+    setIsAdmin(initialData.isAdmin);
+    lastUserIdRef.current = initialData.userId;
+  }, [initialData]);
+
   const loadData = useCallback(async (showSkeleton = false) => {
     if (showSkeleton) setIsSwitchingAccount(true);
     try {
