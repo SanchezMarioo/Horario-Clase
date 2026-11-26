@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useTransition } from 'react';
+import React, { useState, useEffect, useTransition } from 'react';
 import { AbsenceRecord, ModuleAbsenceStats, StudentAbsenceSummary } from '@/types/absence';
 import { AcademicEvent } from '@/types/calendar';
 import { SubjectId } from '@/types/schedule';
@@ -72,6 +72,30 @@ export default function AdminDashboard({
   const [selectedFilter, setSelectedFilter] = useState<'all' | SubjectId>('all');
 
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    setRecords(initialRecords);
+  }, [initialRecords]);
+
+  useEffect(() => {
+    setStats(initialStats);
+  }, [initialStats]);
+
+  useEffect(() => {
+    setSummaries(initialSummaries);
+  }, [initialSummaries]);
+
+  useEffect(() => {
+    setEvents(initialEvents);
+  }, [initialEvents]);
+
+  useEffect(() => {
+    setAdmins(initialAdmins);
+  }, [initialAdmins]);
+
+  useEffect(() => {
+    setPendingRequests(initialPendingRequests);
+  }, [initialPendingRequests]);
 
   const reloadSummaries = async () => {
     const res = await getStudentSummariesAction();

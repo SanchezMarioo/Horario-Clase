@@ -48,7 +48,7 @@ const readAbsencesCached = unstable_cache(
 
     const absences = await prisma.absence.findMany({
       where,
-      orderBy: { date: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { date: 'desc' }],
       select: ABSENCE_SELECT,
     });
 
