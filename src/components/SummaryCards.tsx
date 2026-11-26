@@ -1,19 +1,17 @@
-import React, { useState, memo } from 'react';
+'use client';
+
+import React, { memo } from 'react';
 import { SubjectModule, SubjectId } from '@/types/schedule';
 import { ModuleAbsenceStats } from '@/types/absence';
-import { Plus, ClipboardList } from 'lucide-react';
 import { useAuth } from '@clerk/nextjs';
-import AddAbsenceModal from '@/components/absences/AddAbsenceModal';
-import MyAbsencesModal from '@/components/absences/MyAbsencesModal';
 
 interface SummaryCardsProps {
   modules: SubjectModule[];
   activeFilter: 'all' | SubjectId;
   onSelectCategory: (categoryId: 'all' | SubjectId) => void;
   absenceStats?: Record<SubjectId, ModuleAbsenceStats>;
-  onRefresh?: () => void;
-  isMyAbsencesOpenExternal?: boolean;
-  onCloseMyAbsencesExternal?: () => void;
+  onOpenMyAbsences?: () => void;
+  isLoading?: boolean;
 }
 
 function SummaryCardsComponent({
@@ -21,170 +19,254 @@ function SummaryCardsComponent({
   activeFilter,
   onSelectCategory,
   absenceStats,
-  onRefresh,
-  isMyAbsencesOpenExternal,
-  onCloseMyAbsencesExternal,
+  onOpenMyAbsences,
+  isLoading = false,
 }: SummaryCardsProps) {
   const { isSignedIn } = useAuth();
-  const [isAbsenceModalOpen, setIsAbsenceModalOpen] = useState(false);
-  const [isMyAbsencesModalOpen, setIsMyAbsencesModalOpen] = useState(false);
 
-  const effectiveMyAbsencesOpen =
-    isMyAbsencesOpenExternal !== undefined
-      ? isMyAbsencesOpenExternal
-      : isMyAbsencesModalOpen;
+  const statsList = absenceStats ? Object.values(absenceStats) : [];
+  const totalPersonalHours = statsList.reduce((sum, s) => sum + s.totalAbsenceHours, 0);
+  const dangerCount = statsList.filter((s) => s.status === 'danger').length;
+  const warningCount = statsList.filter((s) => s.status === 'warning').length;
 
-  const handleCloseMyAbsences = () => {
-    setIsMyAbsencesModalOpen(false);
-    if (onCloseMyAbsencesExternal) onCloseMyAbsencesExternal();
-  };
-
-  const totalPersonalHours = absenceStats
-    ? Object.values(absenceStats).reduce((sum, s) => sum + s.totalAbsenceHours, 0)
-    : 0;
+  const tightestStat =
+    statsList.length > 0
+      ? [...statsList].sort((a, b) => b.percentageUsed - a.percentageUsed)[0]
+      : undefined;
 
   return (
-    <section className="w-full max-w-[1240px] mb-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+    <aside
+      aria-label="Control de faltas por módulo"
+      className="w-full bg-[var(--bg-panel)] border border-[var(--rule-medium)] rounded-[4px] flex flex-col overflow-hidden"
+    >
+      <div className="px-4 py-2.5 border-b border-[var(--rule-hairline)] flex items-center justify-between gap-2">
         <div>
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-            <span>⚠️</span> Límite Individual de Faltas por Módulo (12% Currículo)
-          </div>
-          <p className="text-[11px] text-slate-500 mt-0.5">
+          <h2 className="font-display text-base font-semibold tracking-[-0.01em] text-[var(--ink-primary)]">
+            Control del 12% por Módulo
+          </h2>
+          <p className="text-[11.5px] text-[var(--ink-muted)] mt-0.5">
             {isSignedIn
-              ? 'Tus ausencias registradas son personales e intransferibles.'
-              : 'Inicia sesión para calcular y registrar tu propio control de faltas.'}
+              ? 'Clic en cualquier módulo para aislar en el horario'
+              : 'Inicia sesión para seguir tu margen real'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3">
-          {isSignedIn && (
+        <div className="flex items-center gap-2.5 shrink-0">
+          {onOpenMyAbsences && (
             <button
               type="button"
-              onClick={() => setIsMyAbsencesModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/30 text-indigo-300 text-xs font-bold transition-all cursor-pointer shadow-sm"
+              onClick={onOpenMyAbsences}
+              className="font-mono-tabular text-[11px] text-[var(--ink-secondary)] hover:text-[var(--sig-active)] underline underline-offset-4 cursor-pointer"
             >
-              <ClipboardList size={14} />
-              <span>Mis Faltas</span>
-              {totalPersonalHours > 0 && (
-                <span className="ml-1 px-1.5 py-0.2 rounded-md bg-indigo-500/30 text-white text-[10px]">
-                  {Number(totalPersonalHours.toFixed(1))}h
-                </span>
-              )}
+              Ver historial
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={() => setIsAbsenceModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold shadow-md shadow-amber-500/20 transition-all cursor-pointer"
-          >
-            <Plus size={14} /> Registrar Falta
-          </button>
+          {activeFilter !== 'all' && (
+            <button
+              type="button"
+              onClick={() => onSelectCategory('all')}
+              className="font-mono-tabular text-[11px] text-[var(--sig-active)] hover:text-[var(--ink-primary)] underline underline-offset-4 cursor-pointer"
+            >
+              Ver todos
+            </button>
+          )}
         </div>
       </div>
 
-      <AddAbsenceModal
-        isOpen={isAbsenceModalOpen}
-        onClose={() => setIsAbsenceModalOpen(false)}
-        onAbsenceAdded={onRefresh}
-      />
+      {/* Tira de telemetría global */}
+      {isLoading ? (
+        <>
+          <div className="bg-[var(--bg-inset)] border-b border-[var(--rule-medium)] px-4 py-2.5 flex flex-col gap-2">
+            <div className="grid grid-cols-3 gap-2">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="pl-2.5 border-l-2 border-l-[var(--rule-medium)] flex flex-col gap-1.5 py-0.5">
+                  <span className="tech-skeleton h-2.5 w-12 block" />
+                  <span className="tech-skeleton h-4 w-14 block" />
+                </div>
+              ))}
+            </div>
+            <div className="tech-skeleton h-7 w-full" />
+          </div>
 
-      <MyAbsencesModal
-        isOpen={effectiveMyAbsencesOpen}
-        onClose={handleCloseMyAbsences}
-        onOpenAddModal={() => setIsAbsenceModalOpen(true)}
-        onAbsenceDeleted={onRefresh}
-      />
+          <div className="p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2 bg-[var(--bg-panel)]" aria-busy="true">
+            {modules.map((mod) => (
+              <div
+                key={mod.id}
+                className="p-2 rounded-[3px] border border-[var(--rule-hairline)] bg-[var(--bg-elevated)] flex flex-col gap-2"
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="tech-skeleton h-4 w-11 block" />
+                  <span className="tech-skeleton h-3 w-16 block" />
+                </div>
+                <span className="tech-skeleton h-4 w-4/5 block my-0.5" />
+                <div className="flex flex-col gap-1.5">
+                  <span className="tech-skeleton h-1 w-full block" />
+                  <span className="tech-skeleton h-3 w-20 block" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="bg-[var(--bg-inset)] border-b border-[var(--rule-medium)] px-4 py-2.5 flex flex-col gap-2">
+        <div className="grid grid-cols-3 gap-2">
+          <div
+            className={`pl-2.5 border-l-2 ${
+              dangerCount > 0 ? 'border-l-[var(--sig-danger)]' : 'border-l-[var(--rule-medium)]'
+            }`}
+          >
+            <span className="block font-mono-tabular text-[10px] tracking-[0.06em] uppercase text-[var(--ink-muted)]">
+              Riesgo
+            </span>
+            <span
+              className={`font-mono-tabular text-sm font-bold ${
+                dangerCount > 0 ? 'text-[var(--sig-danger)]' : 'text-[var(--ink-primary)]'
+              }`}
+            >
+              {dangerCount} mód.
+            </span>
+          </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div
+            className={`pl-2.5 border-l-2 ${
+              warningCount > 0 ? 'border-l-[var(--sig-warn)]' : 'border-l-[var(--rule-medium)]'
+            }`}
+          >
+            <span className="block font-mono-tabular text-[10px] tracking-[0.06em] uppercase text-[var(--ink-muted)]">
+              Aviso
+            </span>
+            <span
+              className={`font-mono-tabular text-sm font-bold ${
+                warningCount > 0 ? 'text-[var(--sig-warn)]' : 'text-[var(--ink-primary)]'
+              }`}
+            >
+              {warningCount} mód.
+            </span>
+          </div>
+
+          <div className="pl-2.5 border-l-2 border-l-[var(--sig-active)]">
+            <span className="block font-mono-tabular text-[10px] tracking-[0.06em] uppercase text-[var(--ink-muted)]">
+              Acumulado
+            </span>
+            <span className="font-mono-tabular text-sm font-bold text-[var(--sig-active)]">
+              {Number(totalPersonalHours.toFixed(1))}h
+            </span>
+          </div>
+        </div>
+
+        {tightestStat && tightestStat.totalAbsenceHours > 0 && (
+          <div
+            className={`px-2.5 py-1.5 rounded-[2px] border text-[11.5px] flex items-center justify-between gap-2 ${
+              tightestStat.status === 'danger'
+                ? 'bg-[var(--sig-danger-bg)] border-[rgba(248,113,113,0.4)] text-[#fecaca]'
+                : tightestStat.status === 'warning'
+                ? 'bg-[var(--sig-warn-bg)] border-[rgba(245,158,11,0.38)] text-[#fde68a]'
+                : 'bg-[var(--bg-elevated)] border-[var(--rule-hairline)] text-[var(--ink-secondary)]'
+            }`}
+          >
+            <span className="truncate">
+              Mayor consumo: <strong>{tightestStat.shortName}</strong>
+            </span>
+            <span className="font-mono-tabular font-semibold shrink-0">
+              {tightestStat.remainingHours <= 0
+                ? 'SUPERADO'
+                : `${Number(tightestStat.remainingHours.toFixed(1))}h margen`}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Cuadrícula compacta de 2 columnas para equilibrar altura con el horario */}
+      <div
+        className="p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2 bg-[var(--bg-panel)]"
+        role="list"
+      >
         {modules.map((mod) => {
           const isSelected = activeFilter === mod.id;
           const isDimmed = activeFilter !== 'all' && !isSelected;
           const stat = absenceStats ? absenceStats[mod.id] : undefined;
-          const hasAbsences = stat && stat.totalAbsenceHours > 0;
+          const used = stat ? stat.totalAbsenceHours : 0;
+          const pct = stat ? Math.min(100, stat.percentageUsed) : 0;
+          const status = stat ? stat.status : 'safe';
+
+          const statusFill =
+            status === 'danger'
+              ? 'bg-[var(--sig-danger)]'
+              : status === 'warning'
+              ? 'bg-[var(--sig-warn)]'
+              : 'bg-[var(--sig-active)]';
+
+          const marginText = !stat
+            ? `Máx ${mod.tableBadge.replace('Máx ', '')}`
+            : stat.remainingHours <= 0
+            ? 'SUPERADO'
+            : used === 0
+            ? `0/${stat.maxAllowedHours}h · libre`
+            : `${used}/${stat.maxAllowedHours}h · ${Number(stat.remainingHours.toFixed(1))}h`;
 
           return (
-            <div
+            <button
               key={mod.id}
+              type="button"
+              role="listitem"
               onClick={() => onSelectCategory(isSelected ? 'all' : mod.id)}
               className={`
-                bg-slate-900/60 border rounded-2xl p-3.5 backdrop-blur-md flex flex-col justify-between gap-2.5 transition-all duration-200 cursor-pointer select-none
+                text-left p-2 rounded-[3px] border flex flex-col justify-between gap-1.5 transition-colors cursor-pointer select-none
                 ${
                   isSelected
-                    ? `${mod.styles.borderColor} ${mod.styles.glowClass} -translate-y-1 bg-slate-900/90 ring-1 ring-white/20`
-                    : 'border-white/[0.08] hover:border-white/25 hover:-translate-y-0.5'
+                    ? 'bg-[var(--sig-active-bg)] border-[var(--sig-active)]'
+                    : 'bg-[var(--bg-elevated)] border-[var(--rule-hairline)] hover:border-[var(--rule-strong)] hover:bg-[var(--bg-hover)]'
                 }
-                ${isDimmed ? 'opacity-30 grayscale-[80%] scale-[0.98]' : 'opacity-100'}
+                ${isDimmed ? 'opacity-40' : 'opacity-100'}
               `}
             >
-              <div className="flex justify-between items-start gap-2">
-                <span className="text-xs sm:text-[13px] font-bold text-slate-100 leading-snug">
-                  {mod.name}
-                </span>
+              <div className="flex items-center justify-between gap-1.5">
                 <span
-                  className={`text-[11px] font-bold px-2 py-0.5 rounded-md border whitespace-nowrap ${mod.styles.badgeBg}`}
+                  className={`font-mono-tabular text-[10px] font-bold px-1.5 py-0.5 rounded-[2px] border ${
+                    isSelected
+                      ? 'bg-[var(--bg-inset)] border-[var(--sig-active)] text-[var(--sig-active)]'
+                      : 'bg-[var(--bg-inset)] border-[var(--rule-medium)] text-[var(--ink-secondary)]'
+                  }`}
                 >
-                  {mod.weeklyHours}
+                  {mod.code}
+                </span>
+                <span className="font-mono-tabular text-[10px] text-[var(--ink-muted)]">
+                  {mod.totalHours} · {mod.weeklyHours}
                 </span>
               </div>
 
-              {/* Si hay faltas registradas, mostrar barra o indicador de uso */}
-              {hasAbsences && (
-                <div className="w-full bg-slate-950/60 p-2 rounded-xl border border-white/5 my-0.5">
-                  <div className="flex justify-between items-center text-[11px] mb-1.5">
-                    <span className="text-slate-400">
-                      Consumido:{' '}
-                      <strong
-                        className={
-                          stat.status === 'danger'
-                            ? 'text-red-400'
-                            : stat.status === 'warning'
-                            ? 'text-amber-400'
-                            : 'text-indigo-300'
-                        }
-                      >
-                        {stat.totalAbsenceHours}h
-                      </strong>
-                    </span>
-                    <span
-                      className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${
-                        stat.status === 'danger'
-                          ? 'bg-red-500/20 text-red-300'
-                          : stat.status === 'warning'
-                          ? 'bg-amber-500/20 text-amber-300'
-                          : 'bg-indigo-500/20 text-indigo-300'
-                      }`}
-                    >
-                      {stat.percentageUsed}%
-                    </span>
-                  </div>
-                  <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        stat.status === 'danger'
-                          ? 'bg-red-500'
-                          : stat.status === 'warning'
-                          ? 'bg-amber-500'
-                          : 'bg-indigo-500'
-                      }`}
-                      style={{ width: `${stat.percentageUsed}%` }}
-                    />
-                  </div>
+              <div className="text-[12.5px] font-semibold text-[var(--ink-primary)] leading-snug line-clamp-2 min-h-[2.1em]">
+                {mod.name}
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <div className="h-[4px] bg-[var(--bg-inset)] rounded-[1px] overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-300 ${statusFill}`}
+                    style={{ width: `${used > 0 ? Math.max(pct, 4) : 0}%` }}
+                  />
                 </div>
-              )}
 
-              <div className="flex justify-between items-center text-xs text-slate-400 border-t border-white/[0.06] pt-2 mt-1">
-                <span className="text-slate-400 font-medium">Total: {mod.totalHours}</span>
-                <span className="text-red-400 font-bold inline-flex items-center gap-1">
-                  Máx: {mod.maxAbsenceHours}
+                <span
+                  className={`font-mono-tabular text-[10.5px] font-semibold ${
+                    status === 'danger'
+                      ? 'text-[var(--sig-danger)]'
+                      : status === 'warning'
+                      ? 'text-[var(--sig-warn)]'
+                      : 'text-[var(--ink-secondary)]'
+                  }`}
+                >
+                  {marginText}
                 </span>
               </div>
-            </div>
+            </button>
           );
         })}
       </div>
-    </section>
+        </>
+      )}
+    </aside>
   );
 }
 

@@ -73,7 +73,6 @@ export default function MyAbsencesModal({
     }
   }, [isOpen, isSignedIn]);
 
-  // Escape key handler
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -88,7 +87,6 @@ export default function MyAbsencesModal({
     if (deletingId) return;
     setDeletingId(id);
 
-    // Optimistic UI
     const previous = records;
     setRecords((prev) => prev.filter((r) => r.id !== id));
 
@@ -105,10 +103,9 @@ export default function MyAbsencesModal({
           description: `Se ha retirado la falta de ${subjectName}.`,
         });
 
-        // Recargar estadísticas
         await loadMyData();
         if (onAbsenceDeleted) onAbsenceDeleted();
-      } catch (err) {
+      } catch {
         setRecords(previous);
         toast.error('Error de conexión al eliminar la falta');
       } finally {
@@ -124,29 +121,33 @@ export default function MyAbsencesModal({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-[9998] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto"
+      className="fixed inset-0 z-[9998] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-[2px] overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className="relative w-full max-w-2xl bg-slate-900 border border-white/10 rounded-3xl shadow-2xl backdrop-blur-2xl flex flex-col max-h-[90vh] overflow-hidden my-auto animate-in zoom-in-95 duration-200"
+        className="relative w-full max-w-2xl bg-[var(--bg-panel)] border border-[var(--rule-strong)] border-t-2 border-t-[var(--sig-active)] rounded-[4px] shadow-2xl flex flex-col max-h-[90vh] overflow-hidden my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Cabecera */}
-        <div className="p-5 sm:p-6 pb-4 border-b border-white/[0.08] flex items-start justify-between gap-3 bg-slate-900/90 shrink-0">
+        <div className="px-5 py-4 border-b border-[var(--rule-hairline)] flex items-start justify-between gap-3 bg-[var(--bg-inset)] shrink-0">
           <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-[11px] font-bold uppercase tracking-wider">
-                <Calendar size={12} /> Control Individual de Asistencia
+            <div className="flex flex-wrap items-center gap-2 mb-1.5">
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[2px] bg-[var(--sig-active-bg)] border border-[rgba(52,211,153,0.4)] text-[var(--sig-active)] font-mono-tabular text-[10.5px] font-semibold uppercase tracking-[0.06em]">
+                <Calendar size={11} /> Control Individual
               </span>
-              <span className="text-[11px] text-slate-400 font-medium">
-                {user?.fullName || user?.primaryEmailAddress?.emailAddress}
-              </span>
+              {user && (
+                <span className="font-mono-tabular text-[11px] text-[var(--ink-muted)]">
+                  {user.fullName || user.primaryEmailAddress?.emailAddress}
+                </span>
+              )}
             </div>
-            <h2 className="text-lg sm:text-xl font-bold text-white">Mis Faltas de Asistencia</h2>
-            <p className="text-xs text-slate-400">
-              Historial privado y cálculo de tu propio límite del 12% por módulo en DM2A.
+            <h2 className="font-display text-lg sm:text-xl font-bold text-[var(--ink-primary)]">
+              Mis Faltas de Asistencia
+            </h2>
+            <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
+              Historial privado y seguimiento del límite del 12% por módulo en DM2A.
             </p>
           </div>
 
@@ -154,78 +155,109 @@ export default function MyAbsencesModal({
             type="button"
             onClick={onClose}
             aria-label="Cerrar modal"
-            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+            className="p-1.5 rounded-[3px] bg-[var(--bg-elevated)] border border-[var(--rule-medium)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:border-[var(--rule-strong)] transition-colors shrink-0 cursor-pointer"
           >
-            <X size={18} />
+            <X size={16} />
           </button>
         </div>
 
         {/* Contenido */}
         {!isLoaded || loading ? (
-          <div className="p-16 text-center text-slate-400 text-xs flex flex-col items-center justify-center gap-3">
-            <Loader2 size={24} className="animate-spin text-indigo-400" />
-            <span>Consultando tus ausencias en la base de datos...</span>
+          <div className="flex flex-col" aria-busy="true">
+            <div className="px-5 py-3.5 bg-[var(--bg-inset)] border-b border-[var(--rule-medium)] grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="pl-2.5 border-l-2 border-l-[var(--rule-medium)] flex flex-col gap-1.5 py-0.5">
+                  <span className="tech-skeleton h-2.5 w-16 block" />
+                  <span className="tech-skeleton h-5 w-12 block" />
+                </div>
+              ))}
+            </div>
+            <div className="p-5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="tech-skeleton h-3.5 w-40 block" />
+                <span className="tech-skeleton h-7 w-24 block" />
+              </div>
+              {[0, 1, 2, 3].map((i) => (
+                <span key={i} className="tech-skeleton h-10 w-full block" />
+              ))}
+            </div>
           </div>
         ) : !isSignedIn ? (
           <div className="p-8 text-center flex flex-col items-center gap-3">
-            <div className="p-3 rounded-2xl bg-amber-500/10 text-amber-400">
-              <AlertCircle size={32} />
+            <div className="p-3 rounded-[4px] bg-[var(--sig-warn-bg)] border border-[rgba(245,158,11,0.35)] text-[var(--sig-warn)]">
+              <AlertCircle size={28} />
             </div>
-            <h3 className="text-sm font-bold text-white">Inicio de sesión requerido</h3>
-            <p className="text-xs text-slate-300 max-w-xs leading-relaxed">
+            <h3 className="font-display text-base font-bold text-[var(--ink-primary)]">
+              Inicio de sesión requerido
+            </h3>
+            <p className="text-xs text-[var(--ink-secondary)] max-w-xs leading-relaxed">
               Inicia sesión con tu cuenta de alumno para acceder a tu historial privado de faltas.
             </p>
             <Link
               href="/sign-in"
-              className="mt-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all shadow-lg shadow-indigo-600/30"
+              className="mt-2 px-5 py-2 rounded-[4px] bg-[var(--sig-active)] hover:bg-[#4adeaa] text-[#05140e] text-xs font-bold transition-colors"
             >
               Iniciar Sesión
             </Link>
           </div>
         ) : (
           <div className="flex flex-col flex-1 overflow-hidden">
-            {/* Tarjetas de Métricas Personales */}
-            <div className="p-4 sm:p-5 bg-slate-950/40 border-b border-white/[0.06] grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0">
-              <div className="bg-slate-900/80 border border-white/5 p-3 rounded-2xl">
-                <span className="text-[11px] text-slate-400 block mb-0.5">Tus Faltas</span>
-                <span className="text-lg font-bold text-white flex items-center gap-1.5">
-                  <Clock size={15} className="text-indigo-400" /> {totalHours}h
+            {/* Métricas personales */}
+            <div className="px-5 py-3.5 bg-[var(--bg-inset)] border-b border-[var(--rule-medium)] grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0">
+              <div className="pl-2.5 border-l-2 border-l-[var(--sig-active)]">
+                <span className="font-mono-tabular text-[10px] uppercase tracking-[0.06em] text-[var(--ink-muted)] block">
+                  Tus Faltas
+                </span>
+                <span className="font-mono-tabular text-base font-bold text-[var(--ink-primary)] inline-flex items-center gap-1.5">
+                  <Clock size={14} className="text-[var(--sig-active)]" /> {totalHours}h
                 </span>
               </div>
-              <div className="bg-slate-900/80 border border-white/5 p-3 rounded-2xl">
-                <span className="text-[11px] text-slate-400 block mb-0.5">Justificadas</span>
-                <span className="text-lg font-bold text-emerald-400 flex items-center gap-1.5">
-                  <CheckCircle2 size={15} className="text-emerald-400" /> {justifiedHours}h
+              <div className="pl-2.5 border-l-2 border-l-[var(--sig-ok)]">
+                <span className="font-mono-tabular text-[10px] uppercase tracking-[0.06em] text-[var(--ink-muted)] block">
+                  Justificadas
+                </span>
+                <span className="font-mono-tabular text-base font-bold text-[var(--sig-ok)] inline-flex items-center gap-1.5">
+                  <CheckCircle2 size={14} /> {justifiedHours}h
                 </span>
               </div>
-              <div className="bg-slate-900/80 border border-white/5 p-3 rounded-2xl">
-                <span className="text-[11px] text-slate-400 block mb-0.5">En Alerta (50-80%)</span>
+              <div
+                className={`pl-2.5 border-l-2 ${
+                  alertModules.length > 0 ? 'border-l-[var(--sig-warn)]' : 'border-l-[var(--rule-medium)]'
+                }`}
+              >
+                <span className="font-mono-tabular text-[10px] uppercase tracking-[0.06em] text-[var(--ink-muted)] block">
+                  En Aviso (50–80%)
+                </span>
                 <span
-                  className={`text-lg font-bold flex items-center gap-1.5 ${
-                    alertModules.length > 0 ? 'text-amber-400' : 'text-slate-400'
+                  className={`font-mono-tabular text-base font-bold inline-flex items-center gap-1.5 ${
+                    alertModules.length > 0 ? 'text-[var(--sig-warn)]' : 'text-[var(--ink-secondary)]'
                   }`}
                 >
-                  <AlertTriangle size={15} className={alertModules.length > 0 ? 'text-amber-400' : 'text-slate-500'} />{' '}
-                  {alertModules.length}
+                  <AlertTriangle size={14} /> {alertModules.length}
                 </span>
               </div>
-              <div className="bg-slate-900/80 border border-white/5 p-3 rounded-2xl">
-                <span className="text-[11px] text-slate-400 block mb-0.5">En Riesgo (&gt;80%)</span>
+              <div
+                className={`pl-2.5 border-l-2 ${
+                  riskModules.length > 0 ? 'border-l-[var(--sig-danger)]' : 'border-l-[var(--rule-medium)]'
+                }`}
+              >
+                <span className="font-mono-tabular text-[10px] uppercase tracking-[0.06em] text-[var(--ink-muted)] block">
+                  En Riesgo (&gt;80%)
+                </span>
                 <span
-                  className={`text-lg font-bold flex items-center gap-1.5 ${
-                    riskModules.length > 0 ? 'text-red-400' : 'text-slate-400'
+                  className={`font-mono-tabular text-base font-bold inline-flex items-center gap-1.5 ${
+                    riskModules.length > 0 ? 'text-[var(--sig-danger)]' : 'text-[var(--ink-secondary)]'
                   }`}
                 >
-                  <ShieldAlert size={15} className={riskModules.length > 0 ? 'text-red-400' : 'text-slate-500'} />{' '}
-                  {riskModules.length}
+                  <ShieldAlert size={14} /> {riskModules.length}
                 </span>
               </div>
             </div>
 
-            {/* Listado de Faltas */}
-            <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-3">
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            {/* Listado */}
+            <div className="p-5 overflow-y-auto flex-1 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-secondary)]">
                   Historial de Ausencias ({records.length})
                 </h3>
                 <button
@@ -234,73 +266,78 @@ export default function MyAbsencesModal({
                     onClose();
                     onOpenAddModal();
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 text-xs font-bold transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] bg-[var(--sig-active)] hover:bg-[#4adeaa] text-[#05140e] text-xs font-bold transition-colors cursor-pointer"
                 >
-                  <Plus size={13} /> Nueva Falta
+                  <Plus size={13} strokeWidth={2.5} /> Nueva Falta
                 </button>
               </div>
 
               {records.length === 0 ? (
-                <div className="py-12 text-center text-slate-500 text-xs flex flex-col items-center justify-center gap-2 bg-slate-950/20 rounded-2xl border border-white/[0.04]">
-                  <CheckCircle2 size={36} className="text-emerald-500/50" />
-                  <span className="font-semibold text-slate-300">¡Asistencia 100% perfecta!</span>
-                  <span className="text-slate-500 max-w-xs">
+                <div className="py-10 text-center text-[var(--ink-secondary)] text-xs flex flex-col items-center justify-center gap-2 bg-[var(--bg-inset)] rounded-[3px] border border-[var(--rule-hairline)]">
+                  <CheckCircle2 size={28} className="text-[var(--sig-active)]" />
+                  <span className="font-semibold text-[var(--ink-primary)]">
+                    Asistencia 100% limpia
+                  </span>
+                  <span className="text-[var(--ink-muted)] max-w-xs">
                     No tienes ninguna falta registrada en ningún módulo.
                   </span>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto border border-[var(--rule-hairline)] rounded-[3px]">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
-                      <tr className="border-b border-white/[0.06] text-slate-400 font-semibold">
-                        <th className="pb-2.5 pl-2">Fecha</th>
-                        <th className="pb-2.5">Módulo</th>
-                        <th className="pb-2.5 text-center">Horas</th>
-                        <th className="pb-2.5 text-center">Estado</th>
-                        <th className="pb-2.5">Motivo</th>
-                        <th className="pb-2.5 text-right pr-2">Acción</th>
+                      <tr className="bg-[var(--bg-inset)] border-b border-[var(--rule-medium)] font-mono-tabular text-[10.5px] uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                        <th className="py-2.5 px-3">Fecha</th>
+                        <th className="py-2.5 px-3">Módulo</th>
+                        <th className="py-2.5 px-3 text-center">Horas</th>
+                        <th className="py-2.5 px-3 text-center">Estado</th>
+                        <th className="py-2.5 px-3">Motivo</th>
+                        <th className="py-2.5 px-3 text-right">Acción</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/[0.04]">
+                    <tbody className="divide-y divide-[var(--rule-hairline)] bg-[var(--bg-elevated)]">
                       {records.map((r) => {
                         const mod = SUBJECT_MAP[r.subjectId];
                         const isDeleting = deletingId === r.id;
 
                         return (
-                          <tr key={r.id} className="hover:bg-white/[0.02] transition-colors">
-                            <td className="py-2.5 pl-2 font-medium text-slate-300 whitespace-nowrap">
+                          <tr key={r.id} className="hover:bg-[var(--bg-hover)] transition-colors">
+                            <td className="py-2.5 px-3 font-mono-tabular text-[var(--ink-secondary)] whitespace-nowrap">
                               {r.date}
                             </td>
-                            <td className="py-2.5 font-bold text-white">
-                              <span className="text-xs">{mod?.shortName || r.subjectId}</span>
+                            <td className="py-2.5 px-3 font-semibold text-[var(--ink-primary)]">
+                              <span className="font-mono-tabular text-[10.5px] px-1.5 py-0.5 rounded-[2px] bg-[var(--bg-inset)] border border-[var(--rule-medium)] mr-1.5">
+                                {mod?.code || 'MOD'}
+                              </span>
+                              <span>{mod?.shortName || r.subjectId}</span>
                             </td>
-                            <td className="py-2.5 text-center font-bold text-white">
+                            <td className="py-2.5 px-3 text-center font-mono-tabular font-bold text-[var(--ink-primary)]">
                               {r.hours}h
                             </td>
-                            <td className="py-2.5 text-center">
+                            <td className="py-2.5 px-3 text-center">
                               <span
-                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                className={`font-mono-tabular text-[10px] font-semibold px-2 py-0.5 rounded-[2px] border ${
                                   r.justified
-                                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                                    : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                                    ? 'bg-[var(--sig-ok-bg)] text-[var(--sig-ok)] border-[rgba(74,222,128,0.35)]'
+                                    : 'bg-[var(--sig-warn-bg)] text-[var(--sig-warn)] border-[rgba(245,158,11,0.35)]'
                                 }`}
                               >
                                 {r.justified ? 'Justificada' : 'Injustificada'}
                               </span>
                             </td>
-                            <td className="py-2.5 text-slate-400 max-w-[160px] truncate">
+                            <td className="py-2.5 px-3 text-[var(--ink-secondary)] max-w-[160px] truncate">
                               {r.notes || '—'}
                             </td>
-                            <td className="py-2.5 text-right pr-2">
+                            <td className="py-2.5 px-3 text-right">
                               <button
                                 type="button"
                                 onClick={() => handleDelete(r.id, mod?.shortName || r.subjectId)}
                                 disabled={isPending || isDeleting}
                                 title="Eliminar mi falta"
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer disabled:opacity-30"
+                                className="p-1.5 rounded-[2px] text-[var(--ink-muted)] hover:text-[var(--sig-danger)] hover:bg-[var(--sig-danger-bg)] transition-colors cursor-pointer disabled:opacity-30"
                               >
                                 {isDeleting ? (
-                                  <Loader2 size={14} className="animate-spin text-red-400" />
+                                  <Loader2 size={14} className="animate-spin text-[var(--sig-danger)]" />
                                 ) : (
                                   <Trash2 size={14} />
                                 )}
@@ -315,15 +352,15 @@ export default function MyAbsencesModal({
               )}
             </div>
 
-            {/* Pie del modal */}
-            <div className="p-4 border-t border-white/[0.08] flex items-center justify-between bg-slate-900/90 shrink-0">
-              <span className="text-[11px] text-slate-400">
-                Límite legal del 12% por módulo curricular
+            {/* Pie */}
+            <div className="px-5 py-3 border-t border-[var(--rule-hairline)] flex items-center justify-between bg-[var(--bg-inset)] shrink-0">
+              <span className="font-mono-tabular text-[11px] text-[var(--ink-muted)]">
+                LÍMITE LEGAL: 12% DEL CURRÍCULO POR MÓDULO
               </span>
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-xs font-semibold text-white transition-all cursor-pointer"
+                className="px-4 py-1.5 rounded-[3px] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--rule-medium)] text-xs font-semibold text-[var(--ink-primary)] transition-colors cursor-pointer"
               >
                 Cerrar
               </button>

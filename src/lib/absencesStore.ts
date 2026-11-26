@@ -22,10 +22,23 @@ export const MODULE_LIMITS: Record<SubjectId, number> = {
   'sub-sostenibilidad': 4.08,
 };
 
-export async function readAbsences(userId?: string): Promise<AbsenceRecord[]> {
+export async function readAbsences(
+  userId?: string,
+  userEmail?: string
+): Promise<AbsenceRecord[]> {
   try {
+    const normalizedEmail = userEmail?.trim().toLowerCase();
+    const where =
+      userId && normalizedEmail
+        ? { OR: [{ userId }, { userEmail: normalizedEmail }] }
+        : userId
+        ? { userId }
+        : normalizedEmail
+        ? { userEmail: normalizedEmail }
+        : undefined;
+
     const absences = await prisma.absence.findMany({
-      where: userId ? { userId } : undefined,
+      where,
       orderBy: { date: 'desc' },
     });
 
@@ -94,12 +107,13 @@ export async function deleteAbsenceById(id: string): Promise<boolean> {
 
 export async function calculateAbsenceStats(
   userId?: string | null,
-  allUsers = false
+  allUsers = false,
+  userEmail?: string | null
 ): Promise<ModuleAbsenceStats[]> {
   const records = allUsers
     ? await readAbsences()
-    : userId
-    ? await readAbsences(userId)
+    : userId || userEmail
+    ? await readAbsences(userId ?? undefined, userEmail ?? undefined)
     : [];
 
   return calculateModuleStatsFromRecords(records);

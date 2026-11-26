@@ -3,66 +3,107 @@
 import React from 'react';
 import Link from 'next/link';
 import { useAuth, UserButton } from '@clerk/nextjs';
-import { ShieldCheck, LogIn, ClipboardList } from 'lucide-react';
+import { ShieldCheck, LogIn, ClipboardList, Plus } from 'lucide-react';
 
 interface HeaderProps {
   isAdmin?: boolean;
+  isLoading?: boolean;
+  totalAbsenceHours?: number;
   onOpenMyAbsences?: () => void;
+  onOpenAddAbsence?: () => void;
 }
 
-export default function Header({ isAdmin = false, onOpenMyAbsences }: HeaderProps) {
+export default function Header({
+  isAdmin = false,
+  isLoading = false,
+  totalAbsenceHours = 0,
+  onOpenMyAbsences,
+  onOpenAddAbsence,
+}: HeaderProps) {
   const { isSignedIn, isLoaded } = useAuth();
 
   return (
-    <header className="text-center max-w-4xl mb-6 relative w-full flex flex-col items-center">
-      {/* Botones de acceso de usuario en esquina superior */}
-      <div className="flex items-center gap-2 mb-4 self-end min-h-[36px]">
-        {isLoaded && isSignedIn ? (
+    <header className="w-full max-w-[1480px] mb-2.5 bg-[var(--bg-panel)] border border-[var(--rule-medium)] border-t-2 border-t-[var(--sig-active)] rounded-[4px] px-4 py-2.5 sm:px-5 sm:py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+      <div className="flex flex-col gap-1">
+        <div className="inline-flex flex-wrap items-center gap-2 text-[10.5px] font-mono-tabular tracking-[0.08em] uppercase text-[var(--ink-secondary)]">
+          <span className="w-2 h-2 rounded-full bg-[var(--sig-active)] shadow-[0_0_0_3px_rgba(52,211,153,0.18)]" />
+          <span className="text-[var(--sig-active)] font-semibold">CURSO ACADÉMICO · DM2A</span>
+          <span className="text-[var(--ink-muted)]">/</span>
+          <span>2º DAM</span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="font-display text-xl sm:text-[1.5rem] font-bold tracking-[-0.025em] leading-none text-[var(--ink-primary)]">
+            Horario y Límite de Faltas
+          </h1>
+          <span className="font-mono-tabular text-[10px] tracking-[0.05em] px-2 py-0.5 rounded-[2px] bg-[var(--bg-inset)] border border-[var(--rule-medium)] text-[var(--ink-secondary)]">
+            REGLA 12% · PÉRDIDA EV. CONTINUA
+          </span>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2.5">
+        {onOpenMyAbsences && (
+          <button
+            type="button"
+            onClick={onOpenMyAbsences}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[4px] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--rule-medium)] hover:border-[var(--rule-strong)] text-[var(--ink-primary)] text-xs font-medium transition-colors cursor-pointer"
+          >
+            <ClipboardList size={14} className="text-[var(--sig-active)]" />
+            <span>Mis Faltas</span>
+            {isLoaded && isSignedIn && (
+              isLoading ? (
+                <span className="tech-skeleton w-7 h-4 inline-block" aria-hidden="true" />
+              ) : (
+                <span className="font-mono-tabular text-[11px] px-1.5 py-0.2 rounded-[2px] bg-[var(--bg-inset)] border border-[var(--rule-hairline)] text-[var(--ink-primary)]">
+                  {Number(totalAbsenceHours.toFixed(1))}h
+                </span>
+              )
+            )}
+          </button>
+        )}
+
+        {onOpenAddAbsence && (
+          <button
+            type="button"
+            onClick={onOpenAddAbsence}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[4px] bg-[var(--sig-active)] hover:bg-[#4adeaa] text-[#05140e] border border-[var(--sig-active)] text-xs font-bold transition-colors cursor-pointer"
+          >
+            <Plus size={14} strokeWidth={2.5} />
+            <span>Registrar Falta</span>
+          </button>
+        )}
+
+        <div className="h-5 w-px bg-[var(--rule-hairline)] hidden sm:block mx-1" />
+
+        {!isLoaded ? (
           <div className="flex items-center gap-2">
-            {isAdmin ? (
+            <span className="tech-skeleton w-24 h-8 inline-block rounded-[4px]" aria-hidden="true" />
+            <span className="tech-skeleton w-7 h-7 inline-block rounded-full" aria-hidden="true" />
+          </div>
+        ) : isSignedIn ? (
+          <div className="flex items-center gap-2.5">
+            {isAdmin && (
               <Link
                 href="/admin"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-300 hover:bg-indigo-600/30 hover:text-white text-xs font-semibold transition-all backdrop-blur-sm shadow-sm"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--rule-medium)] text-[var(--sig-active)] hover:border-[var(--sig-active)] text-xs font-medium transition-colors"
               >
                 <ShieldCheck size={14} />
-                Panel Admin
+                <span>Panel Admin</span>
               </Link>
-            ) : (
-              onOpenMyAbsences && (
-                <button
-                  type="button"
-                  onClick={onOpenMyAbsences}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-300 hover:bg-indigo-600/30 hover:text-white text-xs font-semibold transition-all backdrop-blur-sm shadow-sm cursor-pointer"
-                >
-                  <ClipboardList size={14} />
-                  Mis Faltas
-                </button>
-              )
             )}
             <UserButton />
           </div>
         ) : (
           <Link
             href="/sign-in"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/[0.08] text-slate-400 hover:text-white hover:bg-white/[0.08] text-xs font-semibold transition-all backdrop-blur-sm"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--rule-medium)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:border-[var(--rule-strong)] text-xs font-medium transition-colors"
           >
             <LogIn size={14} />
-            Iniciar Sesión
+            <span>Iniciar Sesión</span>
           </Link>
         )}
       </div>
-
-      <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs font-semibold tracking-wider uppercase mb-3 shadow-[0_0_20px_rgba(99,102,241,0.2)]">
-        <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#22c55e] animate-pulse" />
-        Curso Académico · DM2A
-      </div>
-
-      <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight bg-gradient-to-br from-white via-slate-200 to-slate-400 bg-clip-text text-transparent mb-2">
-        Horario y Límite de Faltas
-      </h1>
-      <p className="text-slate-400 text-sm sm:text-base">
-        Desarrollo de Aplicaciones Multiplataforma &bull; Pérdida de evaluación continua (12% horas totales)
-      </p>
     </header>
   );
 }

@@ -46,7 +46,6 @@ export default function AddAbsenceForm({
     currentStudentKey && currentStudentKey !== 'all' ? currentStudentKey : 'me'
   );
 
-  // Sincronizar si cambia el alumno seleccionado desde el exterior
   React.useEffect(() => {
     if (currentStudentKey && currentStudentKey !== 'all') {
       setTargetStudentId(currentStudentKey);
@@ -58,7 +57,9 @@ export default function AddAbsenceForm({
 
     let targetUser: { userId?: string; userName?: string; userEmail?: string } | undefined = undefined;
     if (targetStudentId !== 'me') {
-      const found = studentsList.find((s) => s.userId === targetStudentId || s.userEmail === targetStudentId);
+      const found = studentsList.find(
+        (s) => s.userId === targetStudentId || s.userEmail === targetStudentId
+      );
       if (found) {
         targetUser = {
           userId: found.userId,
@@ -84,43 +85,44 @@ export default function AddAbsenceForm({
   };
 
   return (
-    <div className="bg-slate-900/60 border border-white/[0.08] p-5 rounded-3xl backdrop-blur-xl h-fit">
-      <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300 mb-4 flex items-center gap-2">
-        <Plus className="text-indigo-400" size={18} /> Apuntar Nueva Falta
+    <div className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] p-4 sm:p-5 rounded-[4px] h-fit">
+      <h2 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-secondary)] mb-4 flex items-center gap-2">
+        <Plus className="text-[var(--sig-active)]" size={15} /> Apuntar Nueva Falta
       </h2>
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
         {studentsList.length > 0 && (
           <div>
-            <label className="text-xs font-semibold text-slate-400 block mb-1.5">
-              Asignar Falta a:
+            <label className="font-mono-tabular text-[10px] uppercase tracking-[0.08em] text-[var(--ink-muted)] block mb-1.5">
+              Asignar Falta a
             </label>
             <select
               value={targetStudentId}
               onChange={(e) => setTargetStudentId(e.target.value)}
-              className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+              className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)]"
             >
               <option value="me">Para mí (Mi cuenta personal)</option>
               {studentsList.map((s) => (
-                <option key={s.userId} value={s.userId} className="bg-slate-900 text-white">
+                <option key={s.userId} value={s.userId}>
                   {s.userName} ({s.userEmail})
                 </option>
               ))}
             </select>
           </div>
         )}
+
         <div>
-          <label className="text-xs font-semibold text-slate-400 block mb-1.5">
+          <label className="font-mono-tabular text-[10px] uppercase tracking-[0.08em] text-[var(--ink-muted)] block mb-1.5">
             Módulo / Asignatura
           </label>
           <select
             value={subjectId}
             onChange={(e) => setSubjectId(e.target.value as SubjectId)}
-            className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+            className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)]"
           >
             {SUBJECT_MODULES.map((m) => (
-              <option key={m.id} value={m.id} className="bg-slate-900 text-white">
-                {m.name} (Máx: {m.maxAbsenceHours})
+              <option key={m.id} value={m.id}>
+                [{m.code}] {m.name} (Máx: {m.maxAbsenceHours})
               </option>
             ))}
           </select>
@@ -128,21 +130,21 @@ export default function AddAbsenceForm({
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="text-xs font-semibold text-slate-400 block mb-1.5 flex items-center gap-1">
-              <Calendar size={13} /> Fecha
+            <label className="font-mono-tabular text-[10px] uppercase tracking-[0.08em] text-[var(--ink-muted)] mb-1.5 flex items-center gap-1">
+              <Calendar size={12} className="text-[var(--sig-active)]" /> Fecha
             </label>
             <input
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
               required
-              className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+              className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs font-mono-tabular text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)]"
             />
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-slate-400 block mb-1.5 flex items-center gap-1">
-              <Clock size={13} /> Horas
+            <label className="font-mono-tabular text-[10px] uppercase tracking-[0.08em] text-[var(--ink-muted)] mb-1.5 flex items-center gap-1">
+              <Clock size={12} className="text-[var(--sig-active)]" /> Horas
             </label>
             <div className="flex gap-1.5">
               {[1, 2, 3].map((val) => (
@@ -150,10 +152,10 @@ export default function AddAbsenceForm({
                   key={val}
                   type="button"
                   onClick={() => setHours(val)}
-                  className={`flex-1 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
+                  className={`flex-1 py-2 font-mono-tabular text-xs font-bold rounded-[3px] border transition-colors cursor-pointer ${
                     hours === val
-                      ? 'bg-indigo-600 border-indigo-500 text-white'
-                      : 'bg-white/[0.04] border-white/10 text-slate-300 hover:bg-white/[0.08]'
+                      ? 'bg-[var(--sig-active-bg)] border-[var(--sig-active)] text-[var(--sig-active)]'
+                      : 'bg-[var(--bg-inset)] border-[var(--rule-hairline)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                   }`}
                 >
                   {val}h
@@ -164,17 +166,17 @@ export default function AddAbsenceForm({
         </div>
 
         <div>
-          <label className="text-xs font-semibold text-slate-400 block mb-1.5">
+          <label className="font-mono-tabular text-[10px] uppercase tracking-[0.08em] text-[var(--ink-muted)] block mb-1.5">
             Tipo de Falta
           </label>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setJustified(false)}
-              className={`flex-1 py-2 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
+              className={`flex-1 py-2 text-xs font-semibold rounded-[3px] border transition-colors cursor-pointer ${
                 !justified
-                  ? 'bg-amber-600/30 border-amber-500/50 text-amber-200'
-                  : 'bg-white/[0.03] border-white/10 text-slate-400 hover:bg-white/[0.06]'
+                  ? 'bg-[var(--sig-warn-bg)] border-[rgba(245,158,11,0.45)] text-[var(--sig-warn)]'
+                  : 'bg-[var(--bg-inset)] border-[var(--rule-hairline)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
               }`}
             >
               Injustificada
@@ -182,10 +184,10 @@ export default function AddAbsenceForm({
             <button
               type="button"
               onClick={() => setJustified(true)}
-              className={`flex-1 py-2 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
+              className={`flex-1 py-2 text-xs font-semibold rounded-[3px] border transition-colors cursor-pointer ${
                 justified
-                  ? 'bg-emerald-600/30 border-emerald-500/50 text-emerald-200'
-                  : 'bg-white/[0.03] border-white/10 text-slate-400 hover:bg-white/[0.06]'
+                  ? 'bg-[var(--sig-ok-bg)] border-[rgba(74,222,128,0.45)] text-[var(--sig-ok)]'
+                  : 'bg-[var(--bg-inset)] border-[var(--rule-hairline)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
               }`}
             >
               Justificada
@@ -194,8 +196,8 @@ export default function AddAbsenceForm({
         </div>
 
         <div>
-          <label className="text-xs font-semibold text-slate-400 block mb-1.5 flex items-center gap-1">
-            <FileText size={13} /> Motivo / Observaciones (opcional)
+          <label className="font-mono-tabular text-[10px] uppercase tracking-[0.08em] text-[var(--ink-muted)] mb-1.5 flex items-center gap-1">
+            <FileText size={12} /> Motivo / Observaciones (opcional)
           </label>
           <input
             type="text"
@@ -203,17 +205,17 @@ export default function AddAbsenceForm({
             value={notes}
             maxLength={200}
             onChange={(e) => setNotes(e.target.value)}
-            className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+            className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs text-[var(--ink-primary)] placeholder-[var(--ink-muted)] focus:outline-none focus:border-[var(--sig-active)]"
           />
         </div>
 
         <button
           type="submit"
           disabled={isPending}
-          className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2 disabled:opacity-50 mt-1 cursor-pointer"
+          className="w-full py-2.5 px-4 rounded-[3px] bg-[var(--sig-active)] hover:bg-[#4adeaa] text-[#05140e] text-xs font-bold transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 mt-1 cursor-pointer"
         >
-          <Plus size={16} />
-          {isPending ? 'Guardando en base de datos...' : 'Registrar Falta'}
+          <Plus size={15} strokeWidth={2.5} />
+          {isPending ? 'Guardando...' : 'Registrar Falta'}
         </button>
       </form>
     </div>

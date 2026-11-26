@@ -10,11 +10,11 @@ interface ModuleLimitsGridProps {
 
 export default function ModuleLimitsGrid({ stats }: ModuleLimitsGridProps) {
   return (
-    <section className="bg-slate-900/60 border border-white/[0.08] p-5 rounded-3xl backdrop-blur-xl">
-      <h2 className="text-sm font-bold uppercase tracking-wider text-slate-400 mb-4 flex items-center gap-2">
-        <BookOpen size={16} /> Estado del Límite de Faltas por Módulo (Base de Datos)
+    <section className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] p-4 sm:p-5 rounded-[4px]">
+      <h2 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-secondary)] mb-3.5 flex items-center gap-2">
+        <BookOpen size={15} className="text-[var(--sig-active)]" /> Estado del Límite 12% por Módulo
       </h2>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
         {stats.map((modStat) => {
           const isDanger = modStat.status === 'danger';
           const isWarning = modStat.status === 'warning';
@@ -22,57 +22,57 @@ export default function ModuleLimitsGrid({ stats }: ModuleLimitsGridProps) {
           return (
             <div
               key={modStat.subjectId}
-              className={`p-3.5 rounded-2xl border transition-all ${
+              className={`p-3 rounded-[3px] border transition-colors ${
                 isDanger
-                  ? 'bg-red-500/10 border-red-500/30'
+                  ? 'bg-[var(--sig-danger-bg)] border-[rgba(248,113,113,0.4)]'
                   : isWarning
-                  ? 'bg-amber-500/10 border-amber-500/30'
-                  : 'bg-white/[0.02] border-white/[0.06]'
+                  ? 'bg-[var(--sig-warn-bg)] border-[rgba(245,158,11,0.38)]'
+                  : 'bg-[var(--bg-elevated)] border-[var(--rule-hairline)]'
               }`}
             >
               <div className="flex justify-between items-start gap-2 mb-2">
-                <span className="text-xs font-bold text-slate-200 leading-tight">
+                <span className="text-xs font-semibold text-[var(--ink-primary)] leading-snug">
                   {modStat.name}
                 </span>
                 <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider ${
+                  className={`font-mono-tabular text-[10px] font-bold px-1.5 py-0.5 rounded-[2px] border shrink-0 ${
                     isDanger
-                      ? 'bg-red-500/20 text-red-300 border border-red-500/30'
+                      ? 'bg-[var(--bg-inset)] text-[var(--sig-danger)] border-[rgba(248,113,113,0.4)]'
                       : isWarning
-                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                      : 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'
+                      ? 'bg-[var(--bg-inset)] text-[var(--sig-warn)] border-[rgba(245,158,11,0.4)]'
+                      : 'bg-[var(--bg-inset)] text-[var(--sig-active)] border-[rgba(52,211,153,0.35)]'
                   }`}
                 >
                   {modStat.percentageUsed}%
                 </span>
               </div>
 
-              <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden mb-2">
+              <div className="w-full h-[5px] bg-[var(--bg-inset)] rounded-[1px] overflow-hidden mb-2">
                 <div
-                  className={`h-full transition-all duration-500 rounded-full ${
+                  className={`h-full transition-all duration-300 ${
                     isDanger
-                      ? 'bg-red-500 shadow-[0_0_8px_#ef4444]'
+                      ? 'bg-[var(--sig-danger)]'
                       : isWarning
-                      ? 'bg-amber-500 shadow-[0_0_8px_#f59e0b]'
-                      : 'bg-emerald-500 shadow-[0_0_8px_#10b981]'
+                      ? 'bg-[var(--sig-warn)]'
+                      : 'bg-[var(--sig-active)]'
                   }`}
-                  style={{ width: `${modStat.percentageUsed}%` }}
+                  style={{ width: `${Math.min(100, modStat.percentageUsed)}%` }}
                 />
               </div>
 
-              <div className="flex justify-between items-center text-[11px] text-slate-400">
+              <div className="flex justify-between items-center font-mono-tabular text-[11px] text-[var(--ink-secondary)]">
                 <span>
-                  Faltas: <strong className="text-white">{modStat.totalAbsenceHours}h</strong> /{' '}
+                  <strong className="text-[var(--ink-primary)]">{modStat.totalAbsenceHours}h</strong> /{' '}
                   {modStat.maxAllowedHours}h máx
                 </span>
                 <span
                   className={
                     modStat.remainingHours <= 2
-                      ? 'text-red-400 font-bold'
-                      : 'text-slate-400'
+                      ? 'text-[var(--sig-danger)] font-bold'
+                      : 'text-[var(--ink-secondary)]'
                   }
                 >
-                  Restan: {modStat.remainingHours}h
+                  Restan {modStat.remainingHours}h
                 </span>
               </div>
             </div>

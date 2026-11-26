@@ -5,7 +5,11 @@ import { redirect } from 'next/navigation';
 import { readAbsences, calculateAbsenceStats, getStudentSummaries } from '@/lib/absencesStore';
 import { getEventsAction } from '@/app/actions/calendar';
 import { getAdminsAction } from '@/app/actions/admins';
-import { isUserAdmin, isUserSuperAdmin } from '@/lib/adminAuth';
+import {
+  getVerifiedPrimaryEmail,
+  isUserAdmin,
+  isUserSuperAdmin,
+} from '@/lib/adminAuth';
 import AdminDashboard from '@/components/admin/AdminDashboard';
 import AdminRequestCard from '@/components/admin/AdminRequestCard';
 
@@ -25,19 +29,19 @@ export default async function AdminPage() {
   }
 
   const user = await currentUser();
-  const userEmail = user?.primaryEmailAddress?.emailAddress?.toLowerCase();
+  const userEmail = getVerifiedPrimaryEmail(user);
 
-  // Verificación dinámica de Administrador (Base de datos + ENV fallback)
+  // Verificación dinámica de Administrador (Base de datos + ENV) con email verificado
   const isAdmin = await isUserAdmin(userEmail);
 
   if (!isAdmin) {
-    return <AdminRequestCard userEmail={userEmail} userId={userId} />;
+    return <AdminRequestCard userEmail={userEmail ?? undefined} userId={userId} />;
   }
 
   const isSuper = await isUserSuperAdmin(userEmail);
   const initialRecords = await readAbsences();
   const initialSummaries = await getStudentSummaries();
-  const initialStats = await calculateAbsenceStats(userId);
+  const initialStats = await calculateAbsenceStats(userId, false, userEmail);
   const eventsRes = await getEventsAction();
   const initialEvents = eventsRes.success && eventsRes.data ? eventsRes.data : [];
   const adminsRes = await getAdminsAction();
@@ -50,7 +54,7 @@ export default async function AdminPage() {
       initialSummaries={initialSummaries}
       initialEvents={initialEvents}
       initialAdmins={initialAdmins}
-      userEmail={userEmail}
+      userEmail={userEmail ?? undefined}
       adminUserId={userId}
       isSuperAdmin={isSuper}
     />

@@ -11,6 +11,7 @@ export type SubjectId =
 
 export interface SubjectModule {
   id: SubjectId;
+  code: string;
   name: string;
   shortName: string;
   filterLabel: string;

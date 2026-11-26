@@ -1,108 +1,76 @@
 import { auth, currentUser } from '@clerk/nextjs/server';
+import type { User } from '@clerk/nextjs/server';
 import { prisma } from '@/lib/prisma';
 
 /**
- * Comprueba de forma asíncrona si un correo electrónico tiene permisos de administrador.
- * Revisa:
- * 1. Lista en variable de entorno ADMIN_EMAILS (superadmin fallback).
- * 2. Tabla AppAdmin en Supabase PostgreSQL.
- * 3. Si la base de datos no tiene administradores y no hay variable de entorno, permite el primer acceso como admin.
+ * Extrae el correo electrónico principal de Clerk solo si está verificado.
+ */
+export function getVerifiedPrimaryEmail(user: User | null | undefined): string | null {
+  if (!user) return null;
+  const primary = user.primaryEmailAddress;
+  if (!primary?.emailAddress) return null;
+  if (primary.verification?.status !== 'verified') return null;
+  return primary.emailAddress.trim().toLowerCase();
+}
+
+export function isEnvSuperAdminEmail(normalizedEmail: string): boolean {
+  const envAdmins = process.env.ADMIN_EMAILS;
+  if (!envAdmins || envAdmins.trim().length === 0) return false;
+  const list = envAdmins
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return list.includes(normalizedEmail);
+}
+
+/**
+ * Comprueba si un correo verificado tiene permisos de administrador.
+ * Solo lectura: nunca modifica registros ni autopromociona usuarios.
  */
 export async function isUserAdmin(email?: string | null): Promise<boolean> {
   if (!email) return false;
   const normalizedEmail = email.trim().toLowerCase();
 
-  // 1. Revisión de variable de entorno (ADMIN_EMAILS)
-  const envAdmins = process.env.ADMIN_EMAILS;
-  if (envAdmins && envAdmins.trim().length > 0) {
-    const list = envAdmins
-      .split(',')
-      .map((e) => e.trim().toLowerCase())
-      .filter(Boolean);
-    if (list.includes(normalizedEmail)) {
-      return true;
-    }
+  if (isEnvSuperAdminEmail(normalizedEmail)) {
+    return true;
   }
 
-  // 2. Revisión en base de datos PostgreSQL (Tabla AppAdmin)
   try {
     const dbAdmin = await prisma.appAdmin.findUnique({
       where: { email: normalizedEmail },
     });
-    if (dbAdmin) {
-      return true;
-    }
-
-    // 3. Si no hay administradores definidos en BD ni en ENV, el primer usuario que ingrese puede auto-registrarse
-    const totalAdminsInDb = await prisma.appAdmin.count();
-    const hasEnvAdmins = Boolean(envAdmins && envAdmins.trim().length > 0);
-    if (totalAdminsInDb === 0 && !hasEnvAdmins) {
-      // Registrar automáticamente al primer usuario como superadministrador inicial
-      await prisma.appAdmin.create({
-        data: {
-          email: normalizedEmail,
-          name: 'Primer Superadministrador (Automático)',
-          addedBy: 'Sistema Inicial',
-          isSuper: true,
-        },
-      });
-      return true;
-    }
+    return Boolean(dbAdmin);
   } catch (error) {
     console.error('Error verificando administrador en base de datos:', error);
+    return false;
   }
-
-  return false;
 }
 
 /**
- * Comprueba si un correo tiene rango de Superadministrador (puede aceptar o rechazar solicitudes).
+ * Comprueba si un correo verificado tiene rango de Superadministrador.
+ * Solo lectura: nunca modifica registros ni autopromociona usuarios.
  */
 export async function isUserSuperAdmin(email?: string | null): Promise<boolean> {
   if (!email) return false;
   const normalizedEmail = email.trim().toLowerCase();
 
-  // 1. Variable de entorno ADMIN_EMAILS
-  const envAdmins = process.env.ADMIN_EMAILS;
-  if (envAdmins && envAdmins.trim().length > 0) {
-    const list = envAdmins
-      .split(',')
-      .map((e) => e.trim().toLowerCase())
-      .filter(Boolean);
-    if (list.includes(normalizedEmail)) {
-      return true;
-    }
+  if (isEnvSuperAdminEmail(normalizedEmail)) {
+    return true;
   }
 
-  // 2. Campo isSuper en AppAdmin
   try {
     const admin = await prisma.appAdmin.findUnique({
       where: { email: normalizedEmail },
     });
-    if (admin?.isSuper) {
-      return true;
-    }
-
-    // 3. Si la base de datos solo tiene 1 admin, promoverlo a superadmin inicial
-    const totalAdmins = await prisma.appAdmin.count();
-    if (totalAdmins === 1 && admin) {
-      await prisma.appAdmin.update({
-        where: { id: admin.id },
-        data: { isSuper: true },
-      });
-      return true;
-    }
+    return Boolean(admin?.isSuper);
   } catch (error) {
     console.error('Error comprobando superadministrador:', error);
+    return false;
   }
-
-  return false;
 }
 
-
 /**
- * Valida que el usuario actual tenga sesión activa y privilegios de administrador.
- * Lanza un error si no está autorizado.
+ * Valida que el usuario actual tenga sesión activa, email verificado y privilegios de administrador.
  */
 export async function verifyAdminAuth(): Promise<{
   userId: string;
@@ -115,16 +83,16 @@ export async function verifyAdminAuth(): Promise<{
   }
 
   const user = await currentUser();
-  const userEmail = user?.primaryEmailAddress?.emailAddress?.toLowerCase();
+  const userEmail = getVerifiedPrimaryEmail(user);
+  if (!userEmail) {
+    throw new Error('Acceso denegado: Tu cuenta no tiene un correo electrónico verificado.');
+  }
+
   const userName =
     user?.fullName ||
     (user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : null) ||
-    userEmail?.split('@')[0] ||
+    userEmail.split('@')[0] ||
     'Administrador';
-
-  if (!userEmail) {
-    throw new Error('Acceso denegado: Tu cuenta no tiene un correo electrónico válido asociado.');
-  }
 
   const isAdmin = await isUserAdmin(userEmail);
   if (!isAdmin) {
@@ -147,13 +115,12 @@ export async function verifySuperAdminAuth(): Promise<{
 
   if (!isSuper) {
     throw new Error(
-      'Acceso denegado: Solo los Superadministradores pueden aceptar o rechazar solicitudes de acceso.'
+      'Acceso denegado: Solo los Superadministradores pueden realizar esta acción.'
     );
   }
 
   return { userId, userEmail, userName };
 }
-
 
 /**
  * Obtiene la información del usuario autenticado actual y su rol (sin exigir ser admin).
@@ -170,14 +137,14 @@ export async function getCurrentUserAuth(): Promise<{
   }
 
   const user = await currentUser();
-  const userEmail = user?.primaryEmailAddress?.emailAddress?.toLowerCase() || '';
+  const userEmail = getVerifiedPrimaryEmail(user) || '';
   const userName =
     user?.fullName ||
     (user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : null) ||
-    userEmail?.split('@')[0] ||
+    userEmail.split('@')[0] ||
     'Compañero';
 
-  const isAdmin = await isUserAdmin(userEmail);
+  const isAdmin = userEmail ? await isUserAdmin(userEmail) : false;
 
   return { userId, userEmail, userName, isAdmin };
 }

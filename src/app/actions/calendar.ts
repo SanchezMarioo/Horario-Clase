@@ -1,35 +1,41 @@
 'use server';
 
-import { auth, currentUser } from '@clerk/nextjs/server';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { AcademicEvent, CalendarEventType, EventPriority } from '@/types/calendar';
 import { SubjectId } from '@/types/schedule';
-import { isUserAdmin, verifyAdminAuth } from '@/lib/adminAuth';
+import { verifyAdminAuth } from '@/lib/adminAuth';
+import {
+  calendarDateSchema,
+  cuidOrIdSchema,
+  sanitizePlainText,
+} from '@/lib/validation';
+
+const SUBJECT_ENUM = z.enum([
+  'sub-multimedia',
+  'sub-datos',
+  'sub-interfaces',
+  'sub-gestion',
+  'sub-servicios',
+  'sub-ipe',
+  'sub-nube',
+  'sub-digitalizacion',
+  'sub-sostenibilidad',
+  'general',
+]);
 
 const createEventSchema = z.object({
   title: z
     .string()
     .min(3, 'El título debe tener al menos 3 caracteres')
     .max(100, 'El título no puede superar 100 caracteres')
-    .transform((val) => val.trim().replace(/[<>]/g, '')),
+    .transform(sanitizePlainText),
   type: z.enum(['exam', 'assignment', 'project', 'reminder'], {
     message: 'Tipo de evento inválido',
   }),
-  subjectId: z.enum([
-    'sub-multimedia',
-    'sub-datos',
-    'sub-interfaces',
-    'sub-gestion',
-    'sub-servicios',
-    'sub-ipe',
-    'sub-nube',
-    'sub-digitalizacion',
-    'sub-sostenibilidad',
-    'general',
-  ]),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha inválido (AAAA-MM-DD)'),
+  subjectId: SUBJECT_ENUM,
+  date: calendarDateSchema,
   time: z
     .string()
     .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Formato de hora inválido (HH:mm)')
@@ -39,49 +45,17 @@ const createEventSchema = z.object({
     .string()
     .max(500, 'La descripción no puede superar 500 caracteres')
     .optional()
-    .transform((val) => val?.trim().replace(/[<>]/g, '')),
+    .transform((val) => (val ? sanitizePlainText(val) : undefined)),
   priority: z.enum(['low', 'medium', 'high']).default('medium'),
   isOfficial: z.boolean().optional(),
 });
 
-const updateEventSchema = z.object({
-  id: z.string().min(1, 'El identificador del evento es obligatorio'),
-  title: z
-    .string()
-    .min(3, 'El título debe tener al menos 3 caracteres')
-    .max(100, 'El título no puede superar 100 caracteres')
-    .transform((val) => val.trim().replace(/[<>]/g, '')),
-  type: z.enum(['exam', 'assignment', 'project', 'reminder'], {
-    message: 'Tipo de evento inválido',
-  }),
-  subjectId: z.enum([
-    'sub-multimedia',
-    'sub-datos',
-    'sub-interfaces',
-    'sub-gestion',
-    'sub-servicios',
-    'sub-ipe',
-    'sub-nube',
-    'sub-digitalizacion',
-    'sub-sostenibilidad',
-    'general',
-  ]),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha inválido (AAAA-MM-DD)'),
-  time: z
-    .string()
-    .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Formato de hora inválido (HH:mm)')
-    .optional()
-    .or(z.literal('')),
-  description: z
-    .string()
-    .max(500, 'La descripción no puede superar 500 caracteres')
-    .optional()
-    .transform((val) => val?.trim().replace(/[<>]/g, '')),
-  priority: z.enum(['low', 'medium', 'high']).default('medium'),
-  isOfficial: z.boolean().optional(),
+const updateEventSchema = createEventSchema.extend({
+  id: cuidOrIdSchema,
   completed: z.boolean().optional(),
 });
 
+const upcomingLimitSchema = z.number().int().min(1).max(50).catch(5);
 
 export type CalendarActionResponse<T> = {
   success: boolean;
@@ -89,8 +63,40 @@ export type CalendarActionResponse<T> = {
   error?: string;
 };
 
+function mapPublicEvent(e: {
+  id: string;
+  title: string;
+  type: string;
+  subjectId: string;
+  date: string;
+  time: string | null;
+  description: string | null;
+  priority: string;
+  completed: boolean;
+  isOfficial: boolean;
+  authorName: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}): AcademicEvent {
+  return {
+    id: e.id,
+    title: e.title,
+    type: e.type as CalendarEventType,
+    subjectId: e.subjectId as SubjectId | 'general',
+    date: e.date,
+    time: e.time ?? undefined,
+    description: e.description ?? undefined,
+    priority: e.priority as EventPriority,
+    completed: e.completed,
+    isOfficial: e.isOfficial,
+    authorName: e.authorName ?? undefined,
+    createdAt: e.createdAt.toISOString(),
+    updatedAt: e.updatedAt.toISOString(),
+  };
+}
+
 /**
- * Obtener todos los eventos académicos (Acceso público de solo lectura)
+ * Obtener todos los eventos académicos (solo lectura pública, sin exponer PII de autores)
  */
 export async function getEventsAction(): Promise<CalendarActionResponse<AcademicEvent[]>> {
   try {
@@ -98,25 +104,7 @@ export async function getEventsAction(): Promise<CalendarActionResponse<Academic
       orderBy: [{ date: 'asc' }, { time: 'asc' }],
     });
 
-    const mapped: AcademicEvent[] = events.map((e) => ({
-      id: e.id,
-      title: e.title,
-      type: e.type as CalendarEventType,
-      subjectId: e.subjectId as SubjectId | 'general',
-      date: e.date,
-      time: e.time ?? undefined,
-      description: e.description ?? undefined,
-      priority: e.priority as EventPriority,
-      completed: e.completed,
-      isOfficial: e.isOfficial,
-      authorId: e.authorId ?? undefined,
-      authorName: e.authorName ?? undefined,
-      authorEmail: e.authorEmail ?? undefined,
-      createdAt: e.createdAt.toISOString(),
-      updatedAt: e.updatedAt.toISOString(),
-    }));
-
-    return { success: true, data: mapped };
+    return { success: true, data: events.map(mapPublicEvent) };
   } catch (error) {
     console.error('Error fetching calendar events:', error);
     return { success: false, error: 'Error al consultar el calendario' };
@@ -124,44 +112,28 @@ export async function getEventsAction(): Promise<CalendarActionResponse<Academic
 }
 
 /**
- * Obtener los próximos eventos pendientes ordenados por fecha
+ * Obtener los próximos eventos pendientes ordenados por fecha (límite acotado)
  */
 export async function getUpcomingEventsAction(
   limit = 5
 ): Promise<CalendarActionResponse<AcademicEvent[]>> {
   try {
+    const safeLimit = upcomingLimitSchema.parse(limit);
     const now = new Date();
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
       now.getDate()
     ).padStart(2, '0')}`;
+
     const events = await prisma.academicEvent.findMany({
       where: {
         date: { gte: today },
         completed: false,
       },
       orderBy: [{ date: 'asc' }, { time: 'asc' }],
-      take: limit,
+      take: safeLimit,
     });
 
-    const mapped: AcademicEvent[] = events.map((e) => ({
-      id: e.id,
-      title: e.title,
-      type: e.type as CalendarEventType,
-      subjectId: e.subjectId as SubjectId | 'general',
-      date: e.date,
-      time: e.time ?? undefined,
-      description: e.description ?? undefined,
-      priority: e.priority as EventPriority,
-      completed: e.completed,
-      isOfficial: e.isOfficial,
-      authorId: e.authorId ?? undefined,
-      authorName: e.authorName ?? undefined,
-      authorEmail: e.authorEmail ?? undefined,
-      createdAt: e.createdAt.toISOString(),
-      updatedAt: e.updatedAt.toISOString(),
-    }));
-
-    return { success: true, data: mapped };
+    return { success: true, data: events.map(mapPublicEvent) };
   } catch (error) {
     console.error('Error fetching upcoming events:', error);
     return { success: false, error: 'Error al consultar próximos eventos' };
@@ -191,7 +163,7 @@ export async function createEventAction(
         isOfficial: Boolean(validated.isOfficial),
         authorId: userId,
         authorName: userName,
-        authorEmail: userEmail ?? null,
+        authorEmail: userEmail,
       },
     });
 
@@ -200,23 +172,7 @@ export async function createEventAction(
 
     return {
       success: true,
-      data: {
-        id: created.id,
-        title: created.title,
-        type: created.type as CalendarEventType,
-        subjectId: created.subjectId as SubjectId | 'general',
-        date: created.date,
-        time: created.time ?? undefined,
-        description: created.description ?? undefined,
-        priority: created.priority as EventPriority,
-        completed: created.completed,
-        isOfficial: created.isOfficial,
-        authorId: created.authorId ?? undefined,
-        authorName: created.authorName ?? undefined,
-        authorEmail: created.authorEmail ?? undefined,
-        createdAt: created.createdAt.toISOString(),
-        updatedAt: created.updatedAt.toISOString(),
-      },
+      data: mapPublicEvent(created),
     };
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -235,19 +191,23 @@ export async function createEventAction(
 export async function deleteEventAction(id: string): Promise<CalendarActionResponse<boolean>> {
   try {
     await verifyAdminAuth();
+    const safeId = cuidOrIdSchema.parse(id);
 
-    const event = await prisma.academicEvent.findUnique({ where: { id } });
+    const event = await prisma.academicEvent.findUnique({ where: { id: safeId } });
     if (!event) {
       return { success: false, error: 'Evento no encontrado' };
     }
 
-    await prisma.academicEvent.delete({ where: { id } });
+    await prisma.academicEvent.delete({ where: { id: safeId } });
 
     revalidatePath('/');
     revalidatePath('/admin');
 
     return { success: true, data: true };
   } catch (error) {
+    if (error instanceof z.ZodError) {
+      return { success: false, error: error.issues[0]?.message || 'ID inválido' };
+    }
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Error al eliminar el evento',
@@ -263,14 +223,15 @@ export async function toggleEventCompleteAction(
 ): Promise<CalendarActionResponse<boolean>> {
   try {
     await verifyAdminAuth();
+    const safeId = cuidOrIdSchema.parse(id);
 
-    const event = await prisma.academicEvent.findUnique({ where: { id } });
+    const event = await prisma.academicEvent.findUnique({ where: { id: safeId } });
     if (!event) {
       return { success: false, error: 'Evento no encontrado' };
     }
 
     const updated = await prisma.academicEvent.update({
-      where: { id },
+      where: { id: safeId },
       data: { completed: !event.completed },
     });
 
@@ -279,6 +240,9 @@ export async function toggleEventCompleteAction(
 
     return { success: true, data: updated.completed };
   } catch (error) {
+    if (error instanceof z.ZodError) {
+      return { success: false, error: error.issues[0]?.message || 'ID inválido' };
+    }
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Error al actualizar el estado',
@@ -326,23 +290,7 @@ export async function updateEventAction(
 
     return {
       success: true,
-      data: {
-        id: updated.id,
-        title: updated.title,
-        type: updated.type as CalendarEventType,
-        subjectId: updated.subjectId as SubjectId | 'general',
-        date: updated.date,
-        time: updated.time ?? undefined,
-        description: updated.description ?? undefined,
-        priority: updated.priority as EventPriority,
-        completed: updated.completed,
-        isOfficial: updated.isOfficial,
-        authorId: updated.authorId ?? undefined,
-        authorName: updated.authorName ?? undefined,
-        authorEmail: updated.authorEmail ?? undefined,
-        createdAt: updated.createdAt.toISOString(),
-        updatedAt: updated.updatedAt.toISOString(),
-      },
+      data: mapPublicEvent(updated),
     };
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -354,4 +302,3 @@ export async function updateEventAction(
     };
   }
 }
-

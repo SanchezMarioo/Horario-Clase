@@ -1,105 +1,177 @@
 import React, { memo } from 'react';
 import { TimeSlot, SubjectId } from '@/types/schedule';
+import { ModuleAbsenceStats } from '@/types/absence';
 import { SUBJECT_MAP } from '@/data/scheduleData';
 
 interface ScheduleTableProps {
   slots: TimeSlot[];
   activeFilter: 'all' | SubjectId;
   onSelectCategory: (categoryId: 'all' | SubjectId) => void;
+  absenceStats?: Record<SubjectId, ModuleAbsenceStats>;
 }
+
+const DAYS: {
+  key: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday';
+  label: string;
+  dayIndex: number;
+}[] = [
+  { key: 'monday', label: 'Lunes', dayIndex: 1 },
+  { key: 'tuesday', label: 'Martes', dayIndex: 2 },
+  { key: 'wednesday', label: 'Miércoles', dayIndex: 3 },
+  { key: 'thursday', label: 'Jueves', dayIndex: 4 },
+  { key: 'friday', label: 'Viernes', dayIndex: 5 },
+];
 
 function ScheduleTableComponent({
   slots,
   activeFilter,
   onSelectCategory,
+  absenceStats,
 }: ScheduleTableProps) {
+  const todayDayIndex = new Date().getDay();
+  const hasFilter = activeFilter !== 'all';
+
   return (
-    <main className="w-full max-w-[1240px] bg-slate-900/75 border border-white/[0.08] rounded-3xl backdrop-blur-xl shadow-[0_20px_50px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.1)] p-3 sm:p-5 overflow-hidden">
+    <div className="w-full bg-[var(--bg-panel)] border border-[var(--rule-medium)] rounded-[4px] overflow-hidden">
       <div className="w-full overflow-x-auto">
-        <table className="w-full border-separate border-spacing-2 min-w-[860px]">
+        <table className="w-full border-collapse min-w-[740px]">
           <thead>
-            <tr>
-              <th className="w-[130px] p-3 text-xs font-bold uppercase tracking-wider text-slate-500 bg-white/[0.02] rounded-xl border border-white/[0.04]">
-                Horario
+            <tr className="bg-[var(--bg-inset)] border-b border-[var(--rule-medium)]">
+              <th className="w-[106px] px-3 py-2.5 text-left font-mono-tabular text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)] border-r border-[var(--rule-medium)]">
+                Tramo
               </th>
-              {['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'].map((day) => (
-                <th
-                  key={day}
-                  className="p-3 text-xs font-bold uppercase tracking-wider text-slate-400 bg-white/[0.02] rounded-xl border border-white/[0.04]"
-                >
-                  {day}
-                </th>
-              ))}
+              {DAYS.map((day) => {
+                const isToday = todayDayIndex === day.dayIndex;
+                return (
+                  <th
+                    key={day.key}
+                    className={`px-3 py-2.5 text-left font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.08em] border-r last:border-r-0 border-[var(--rule-hairline)] ${
+                      isToday
+                        ? 'bg-[var(--sig-active-soft)] text-[var(--sig-active)] shadow-[inset_0_-2px_0_var(--sig-active)]'
+                        : 'text-[var(--ink-secondary)]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span>{day.label}</span>
+                      {isToday && (
+                        <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded-[2px] bg-[var(--sig-active)] text-[#05140e]">
+                          HOY
+                        </span>
+                      )}
+                    </div>
+                  </th>
+                );
+              })}
             </tr>
           </thead>
+
           <tbody>
             {slots.map((slot, index) => {
               if (slot.type === 'break') {
                 return (
-                  <tr key={`break-${index}`}>
-                    <td className="p-0">
-                      <div className="py-2.5 px-2 text-xs font-bold text-slate-500 bg-white/[0.02] rounded-xl border border-white/[0.04] flex flex-col items-center gap-0.5">
+                  <tr
+                    key={`break-${index}`}
+                    className="border-b border-[var(--rule-hairline)]"
+                  >
+                    <td className="px-3 py-1.5 bg-[var(--bg-inset)] border-r border-[var(--rule-medium)]">
+                      <div className="font-mono-tabular text-[10px] text-[var(--ink-muted)] leading-tight flex items-center justify-between gap-1">
+                        <span className="font-semibold">{slot.period}</span>
                         <span>{slot.time}</span>
-                        <span className="text-[11px] text-slate-600 font-medium">{slot.period}</span>
                       </div>
                     </td>
-                    <td colSpan={5} className="p-0">
-                      <div className="recreo-stripes py-3 px-4 rounded-xl border border-dashed border-white/10 text-slate-500 text-xs font-bold tracking-[3px] uppercase text-center flex items-center justify-center gap-2">
-                        <span>{slot.label}</span>
-                      </div>
+                    <td
+                      colSpan={5}
+                      className="recreo-stripes px-3.5 py-1.5 font-mono-tabular text-[10px] uppercase tracking-[0.16em] text-[var(--ink-muted)]"
+                    >
+                      {slot.label}
                     </td>
                   </tr>
                 );
               }
 
-              // Regular class row
-              const days: (keyof typeof slot.classes)[] = [
-                'monday',
-                'tuesday',
-                'wednesday',
-                'thursday',
-                'friday',
-              ];
-
               return (
-                <tr key={`class-${index}`}>
-                  <td className="p-0">
-                    <div className="py-3 px-2 text-xs font-bold text-slate-400 bg-white/[0.02] rounded-xl border border-white/[0.04] flex flex-col items-center gap-0.5">
-                      <span>{slot.time}</span>
-                      <span className="text-[11px] text-slate-500 font-medium">{slot.period}</span>
+                <tr
+                  key={`class-${index}`}
+                  className="border-b last:border-b-0 border-[var(--rule-hairline)]"
+                >
+                  <td className="px-3 py-2 bg-[var(--bg-inset)] border-r border-[var(--rule-medium)] align-middle">
+                    <div className="font-mono-tabular leading-tight">
+                      <div className="text-[11px] font-bold text-[var(--ink-primary)]">
+                        {slot.period}
+                      </div>
+                      <div className="text-[10px] text-[var(--ink-muted)] mt-0.5">
+                        {slot.time}
+                      </div>
                     </div>
                   </td>
-                  {days.map((dayKey) => {
-                    const item = slot.classes[dayKey];
+
+                  {DAYS.map((day) => {
+                    const item = slot.classes[day.key];
                     const mod = SUBJECT_MAP[item.subjectId];
                     const isSelected = activeFilter === item.subjectId;
-                    const isDimmed = activeFilter !== 'all' && !isSelected;
+                    const isDimmed = hasFilter && !isSelected;
+                    const isToday = todayDayIndex === day.dayIndex;
+                    const stat = absenceStats ? absenceStats[item.subjectId] : undefined;
+                    const hasWarning = stat && stat.status === 'warning';
+                    const hasDanger = stat && stat.status === 'danger';
 
                     return (
-                      <td key={dayKey} className="p-0 align-middle">
-                        <div
+                      <td
+                        key={day.key}
+                        className={`p-0 border-r last:border-r-0 border-[var(--rule-hairline)] align-stretch ${
+                          isToday && !isSelected ? 'bg-[var(--sig-active-soft)]' : ''
+                        }`}
+                      >
+                        <button
+                          type="button"
                           onClick={() =>
                             onSelectCategory(isSelected ? 'all' : item.subjectId)
                           }
                           className={`
-                            relative flex flex-col justify-center items-center p-2.5 rounded-xl min-h-[68px] border transition-all duration-200 cursor-pointer gap-1 select-none overflow-hidden
-                            ${mod.styles.bgColor} ${mod.styles.textColor}
-                            before:content-[''] before:absolute before:top-0 before:left-0 before:right-0 before:h-[2px] before:bg-current before:opacity-70
+                            w-full h-full min-h-[64px] px-3 py-2 text-left flex flex-col justify-between gap-1.5 transition-all duration-150 cursor-pointer select-none
                             ${
                               isSelected
-                                ? `scale-105 z-20 ${mod.styles.borderColor} ${mod.styles.glowClass} ring-1 ring-white/30`
-                                : `${mod.styles.borderColor} hover:-translate-y-0.5 hover:scale-[1.02] hover:shadow-lg hover:z-10`
+                                ? 'bg-[var(--sig-active-bg)] ring-1 ring-inset ring-[var(--sig-active)]'
+                                : 'hover:bg-[var(--bg-elevated)]'
                             }
-                            ${isDimmed ? 'opacity-20 grayscale-[80%] scale-[0.97]' : 'opacity-100'}
+                            ${isDimmed ? 'opacity-25' : 'opacity-100'}
                           `}
                         >
-                          <span className="text-[13px] font-bold text-center leading-tight">
+                          {/* Nombre de la asignatura protagonista */}
+                          <span
+                            className={`text-[13px] font-semibold leading-snug ${
+                              isSelected ? 'text-[var(--sig-active)]' : 'text-[var(--ink-primary)]'
+                            }`}
+                          >
                             {item.title}
                           </span>
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-black/40 border border-white/10 text-white/90 tracking-tight whitespace-nowrap">
-                            {item.badge}
-                          </span>
-                        </div>
+
+                          {/* Código discreto + señal de riesgo si existe */}
+                          <div className="flex items-center justify-between gap-2 w-full">
+                            <span
+                              className={`font-mono-tabular text-[10px] font-medium tracking-[0.04em] ${
+                                isSelected ? 'text-[var(--sig-active)]' : 'text-[var(--ink-muted)]'
+                              }`}
+                            >
+                              {mod.code}
+                            </span>
+
+                            {(hasDanger || hasWarning) && (
+                              <span
+                                title={
+                                  hasDanger
+                                    ? 'Módulo cerca del límite del 12% o superado'
+                                    : 'Módulo en aviso de faltas'
+                                }
+                                className={`w-2 h-2 rounded-full shrink-0 ${
+                                  hasDanger
+                                    ? 'bg-[var(--sig-danger)] shadow-[0_0_0_3px_rgba(248,113,113,0.2)]'
+                                    : 'bg-[var(--sig-warn)]'
+                                }`}
+                              />
+                            )}
+                          </div>
+                        </button>
                       </td>
                     );
                   })}
@@ -109,7 +181,7 @@ function ScheduleTableComponent({
           </tbody>
         </table>
       </div>
-    </main>
+    </div>
   );
 }
 

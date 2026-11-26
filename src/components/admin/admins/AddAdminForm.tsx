@@ -32,22 +32,24 @@ export default function AddAdminForm({ onAddAdmin, isPending }: AddAdminFormProp
   };
 
   return (
-    <div className="bg-slate-900/60 border border-white/[0.08] p-5 sm:p-6 rounded-3xl backdrop-blur-xl flex flex-col gap-4">
-      <div className="flex items-center gap-2">
-        <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-400">
-          <UserPlus size={20} />
+    <div className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] p-4 sm:p-5 rounded-[4px] flex flex-col gap-4 h-fit">
+      <div className="flex items-center gap-2.5">
+        <div className="p-2 rounded-[3px] bg-[var(--sig-active-bg)] border border-[rgba(52,211,153,0.35)] text-[var(--sig-active)]">
+          <UserPlus size={18} />
         </div>
         <div>
-          <h2 className="text-sm font-bold text-white">Dar de alta a un Administrador</h2>
-          <p className="text-[11px] text-slate-400">
+          <h2 className="font-display text-sm font-bold text-[var(--ink-primary)]">
+            Dar de alta Administrador
+          </h2>
+          <p className="text-[11px] text-[var(--ink-secondary)]">
             Añade un compañero por su correo electrónico.
           </p>
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
         <div>
-          <label className="text-xs font-semibold text-slate-300 block mb-1">
+          <label className="font-mono-tabular text-[10px] uppercase tracking-[0.08em] text-[var(--ink-muted)] block mb-1">
             Correo Electrónico *
           </label>
           <input
@@ -56,12 +58,12 @@ export default function AddAdminForm({ onAddAdmin, isPending }: AddAdminFormProp
             placeholder="ejemplo@gmail.com"
             value={newAdminEmail}
             onChange={(e) => setNewAdminEmail(e.target.value)}
-            className="w-full bg-slate-950 border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+            className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs text-[var(--ink-primary)] placeholder-[var(--ink-muted)] focus:outline-none focus:border-[var(--sig-active)]"
           />
         </div>
 
         <div>
-          <label className="text-xs font-semibold text-slate-300 block mb-1">
+          <label className="font-mono-tabular text-[10px] uppercase tracking-[0.08em] text-[var(--ink-muted)] block mb-1">
             Nombre / Rol (opcional)
           </label>
           <input
@@ -69,27 +71,26 @@ export default function AddAdminForm({ onAddAdmin, isPending }: AddAdminFormProp
             placeholder="Ej. Delegado DM2A, Mario..."
             value={newAdminName}
             onChange={(e) => setNewAdminName(e.target.value)}
-            className="w-full bg-slate-950 border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+            className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs text-[var(--ink-primary)] placeholder-[var(--ink-muted)] focus:outline-none focus:border-[var(--sig-active)]"
           />
         </div>
 
         <button
           type="submit"
           disabled={isPending}
-          className="mt-1 w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+          className="mt-1 w-full py-2.5 px-4 rounded-[3px] bg-[var(--sig-active)] hover:bg-[#4adeaa] text-[#05140e] text-xs font-bold transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
         >
-          <UserPlus size={15} />
+          <UserPlus size={14} />
           {isPending ? 'Guardando...' : 'Dar de Alta como Admin'}
         </button>
       </form>
 
-      {/* Tarjeta Informativa de Solicitudes */}
-      <div className="mt-2 p-4 rounded-2xl bg-indigo-950/20 border border-indigo-500/20 flex flex-col gap-2">
-        <span className="text-[11px] font-bold text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
-          <ShieldCheck size={13} /> Sistema de Solicitudes
+      <div className="p-3 rounded-[3px] bg-[var(--bg-inset)] border border-[var(--rule-hairline)] flex flex-col gap-1.5">
+        <span className="font-mono-tabular text-[10.5px] font-semibold text-[var(--sig-active)] uppercase tracking-[0.06em] flex items-center gap-1.5">
+          <ShieldCheck size={12} /> Sistema de Solicitudes
         </span>
-        <p className="text-[11px] text-slate-400 leading-relaxed">
-          Cualquier alumno puede acceder a <code className="text-indigo-300">/admin</code> y solicitar permisos de administrador. Como superadministrador puedes revisar y aprobar sus peticiones en la sección inferior.
+        <p className="text-[11px] text-[var(--ink-secondary)] leading-relaxed">
+          Cualquier alumno puede acceder a <code className="font-mono-tabular text-[var(--sig-active)]">/admin</code> y solicitar permisos. Los superadministradores aprueban las peticiones abajo.
         </p>
       </div>
     </div>

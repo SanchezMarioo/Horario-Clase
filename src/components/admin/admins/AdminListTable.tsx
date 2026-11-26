@@ -9,6 +9,7 @@ interface AdminListTableProps {
   currentUserEmail?: string;
   onRemoveAdmin: (admin: AdminItem) => void;
   isPending: boolean;
+  canManage?: boolean;
 }
 
 export default function AdminListTable({
@@ -16,84 +17,91 @@ export default function AdminListTable({
   currentUserEmail,
   onRemoveAdmin,
   isPending,
+  canManage = false,
 }: AdminListTableProps) {
   return (
-    <div className="bg-slate-900/60 border border-white/[0.08] p-5 sm:p-6 rounded-3xl backdrop-blur-xl flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-400">
-            <Users size={20} />
+    <div className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] p-4 sm:p-5 rounded-[4px] flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 rounded-[3px] bg-[var(--sig-active-bg)] border border-[rgba(52,211,153,0.35)] text-[var(--sig-active)]">
+            <Users size={18} />
           </div>
           <div>
-            <h2 className="text-sm font-bold text-white">Administradores Activos</h2>
-            <p className="text-[11px] text-slate-400">
+            <h2 className="font-display text-sm font-bold text-[var(--ink-primary)]">
+              Administradores Activos
+            </h2>
+            <p className="text-[11px] text-[var(--ink-secondary)]">
               Usuarios con permisos para publicar exámenes y gestionar el sistema.
             </p>
           </div>
         </div>
 
-        <span className="text-xs font-bold text-indigo-300 bg-indigo-500/10 px-3 py-1 rounded-xl border border-indigo-500/20">
+        <span className="font-mono-tabular text-xs font-bold text-[var(--sig-active)] bg-[var(--sig-active-bg)] px-2.5 py-1 rounded-[2px] border border-[rgba(52,211,153,0.35)]">
           {admins.length} {admins.length === 1 ? 'Admin' : 'Admins'}
         </span>
       </div>
 
-      <div className="w-full overflow-x-auto">
-        <table className="w-full text-left text-xs">
+      <div className="w-full overflow-x-auto border border-[var(--rule-hairline)] rounded-[3px]">
+        <table className="w-full text-left text-xs border-collapse">
           <thead>
-            <tr className="text-[11px] uppercase tracking-wider text-slate-400 border-b border-white/[0.08]">
-              <th className="pb-3 pl-2">Administrador</th>
-              <th className="pb-3">Alta Por</th>
-              <th className="pb-3">Fecha</th>
-              <th className="pb-3 text-right pr-2">Acciones</th>
+            <tr className="bg-[var(--bg-inset)] font-mono-tabular text-[10.5px] uppercase tracking-[0.06em] text-[var(--ink-muted)] border-b border-[var(--rule-medium)]">
+              <th className="py-2.5 px-3">Administrador</th>
+              <th className="py-2.5 px-3">Alta Por</th>
+              <th className="py-2.5 px-3">Fecha</th>
+              <th className="py-2.5 px-3 text-right">Acciones</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/[0.04]">
+          <tbody className="divide-y divide-[var(--rule-hairline)] bg-[var(--bg-elevated)]">
             {admins.map((adm) => {
               const isCurrentUser =
                 adm.email.toLowerCase() === currentUserEmail?.toLowerCase();
 
               return (
-                <tr key={adm.id} className="hover:bg-white/[0.02] transition-colors">
-                  <td className="py-3 pl-2">
+                <tr key={adm.id} className="hover:bg-[var(--bg-hover)] transition-colors">
+                  <td className="py-2.5 px-3">
                     <div className="flex flex-col">
-                      <span className="font-bold text-white flex items-center gap-1.5">
-                        {adm.email}
+                      <span className="font-semibold text-[var(--ink-primary)] flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono-tabular">{adm.email}</span>
                         {isCurrentUser && (
-                          <span className="text-[9px] bg-indigo-500/20 text-indigo-300 px-1.5 py-0.2 rounded">
+                          <span className="font-mono-tabular text-[9.5px] bg-[var(--sig-active-bg)] text-[var(--sig-active)] border border-[rgba(52,211,153,0.35)] px-1.5 py-0.2 rounded-[2px]">
                             Tú
                           </span>
                         )}
                         {(adm.isSuper || adm.isEnvSuperadmin) && (
-                          <span className="text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-1.5 py-0.2 rounded font-bold">
+                          <span className="font-mono-tabular text-[9.5px] bg-[var(--sig-event-bg)] text-[var(--sig-event)] border border-[rgba(251,191,36,0.35)] px-1.5 py-0.2 rounded-[2px] font-bold">
                             Superadmin
                           </span>
                         )}
                       </span>
                       {adm.name && (
-                        <span className="text-[11px] text-slate-400">{adm.name}</span>
+                        <span className="text-[11px] text-[var(--ink-secondary)]">{adm.name}</span>
                       )}
                     </div>
                   </td>
-                  <td className="py-3 text-slate-400 text-[11px]">
+                  <td className="py-2.5 px-3 text-[var(--ink-secondary)] text-[11px]">
                     {adm.addedBy || 'Directo'}
                   </td>
-                  <td className="py-3 text-slate-400 text-[11px] whitespace-nowrap">
+                  <td className="py-2.5 px-3 font-mono-tabular text-[var(--ink-muted)] text-[11px] whitespace-nowrap">
                     {adm.createdAt ? adm.createdAt.split('T')[0] : '—'}
                   </td>
-                  <td className="py-3 text-right pr-2">
-                    {!adm.isEnvSuperadmin && !isCurrentUser ? (
+                  <td className="py-2.5 px-3 text-right">
+                    {canManage && !adm.isEnvSuperadmin && !isCurrentUser ? (
                       <button
                         type="button"
                         onClick={() => onRemoveAdmin(adm)}
                         disabled={isPending}
                         title="Revocar permisos"
-                        className="px-2.5 py-1 rounded-lg text-xs font-semibold text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                        className="px-2.5 py-1 rounded-[2px] text-xs font-semibold text-[var(--sig-danger)] hover:bg-[var(--sig-danger-bg)] transition-colors cursor-pointer"
                       >
                         Revocar
                       </button>
                     ) : (
-                      <span className="text-[10px] text-slate-600 italic">
-                        {isCurrentUser ? 'Protegido' : 'Solo en .env'}
+                      <span className="font-mono-tabular text-[10px] text-[var(--ink-muted)]">
+                        {isCurrentUser
+                          ? 'Protegido'
+                          : adm.isEnvSuperadmin
+                          ? 'Solo en .env'
+                          : 'Solo Superadmin'}
                       </span>
                     )}
                   </td>

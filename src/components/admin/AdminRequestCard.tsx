@@ -9,7 +9,6 @@ import {
   Loader2,
   Clock,
   AlertCircle,
-  Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -56,7 +55,7 @@ export default function AdminRequestCard({ userEmail, userId }: AdminRequestCard
         return;
       }
 
-      toast.success('¡Solicitud enviada!', {
+      toast.success('Solicitud enviada', {
         description: 'Un superadministrador revisará tu solicitud.',
       });
 
@@ -67,42 +66,41 @@ export default function AdminRequestCard({ userEmail, userId }: AdminRequestCard
   };
 
   return (
-    <div className="w-full max-w-lg mx-auto my-12 bg-slate-900/95 border border-white/10 rounded-3xl p-7 sm:p-9 backdrop-blur-2xl shadow-2xl flex flex-col items-center gap-6 animate-in fade-in zoom-in-95 duration-200">
-      {/* Icono Principal */}
-      <div className="p-4 rounded-2xl bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 shadow-[0_0_20px_rgba(99,102,241,0.2)]">
-        <ShieldAlert size={40} />
+    <div className="w-full max-w-lg mx-auto my-12 bg-[var(--bg-panel)] border border-[var(--rule-strong)] border-t-2 border-t-[var(--sig-active)] rounded-[4px] p-6 sm:p-8 shadow-2xl flex flex-col items-center gap-5">
+      <div className="p-3 rounded-[4px] bg-[var(--sig-active-bg)] text-[var(--sig-active)] border border-[rgba(52,211,153,0.4)]">
+        <ShieldAlert size={32} />
       </div>
 
-      {/* Cabecera */}
       <div className="text-center">
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs font-bold uppercase tracking-wider mb-2.5">
-          <Sparkles size={13} className="text-indigo-400" /> Solicitud de Acceso
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[2px] bg-[var(--bg-inset)] border border-[var(--rule-medium)] text-[var(--sig-active)] font-mono-tabular text-[10.5px] font-semibold uppercase tracking-[0.06em] mb-2">
+          Solicitud de Acceso
         </span>
-        <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+        <h1 className="font-display text-xl sm:text-2xl font-bold text-[var(--ink-primary)] tracking-tight">
           Panel de Administración DM2A
         </h1>
-        <p className="text-xs text-slate-400 mt-2 max-w-sm leading-relaxed">
-          Tu cuenta (<strong className="text-slate-200">{userEmail || userId}</strong>) está autenticada, pero requiere aprobación previa de un <strong className="text-indigo-300 font-semibold">Superadministrador</strong>.
+        <p className="text-xs text-[var(--ink-secondary)] mt-2 max-w-sm leading-relaxed">
+          Tu cuenta (<strong className="font-mono-tabular text-[var(--ink-primary)]">{userEmail || userId}</strong>) está autenticada, pero requiere aprobación previa de un{' '}
+          <strong className="text-[var(--sig-active)] font-semibold">Superadministrador</strong>.
         </p>
       </div>
 
-      {/* Contenido según estado de la solicitud */}
       {loadingStatus ? (
-        <div className="p-8 text-slate-400 text-xs flex items-center justify-center gap-2">
-          <Loader2 size={16} className="animate-spin text-indigo-400" />
+        <div className="p-8 text-[var(--ink-secondary)] text-xs flex items-center justify-center gap-2 font-mono-tabular">
+          <Loader2 size={16} className="animate-spin text-[var(--sig-active)]" />
           Comprobando estado de tu cuenta...
         </div>
       ) : requestStatus && requestStatus.status === 'pending' ? (
-        /* Solicitud pendiente de aprobación */
-        <div className="w-full bg-amber-500/10 border border-amber-500/30 p-5 rounded-2xl flex flex-col items-center text-center gap-3">
-          <div className="p-2.5 rounded-xl bg-amber-500/20 text-amber-300">
-            <Clock size={24} className="animate-pulse" />
+        <div className="w-full bg-[var(--sig-warn-bg)] border border-[rgba(245,158,11,0.35)] p-5 rounded-[3px] flex flex-col items-center text-center gap-3">
+          <div className="p-2 rounded-[3px] bg-[var(--bg-inset)] text-[var(--sig-warn)] border border-[rgba(245,158,11,0.35)]">
+            <Clock size={22} />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-amber-200">Solicitud Pendiente de Revisión</h3>
-            <p className="text-xs text-amber-300/80 mt-1 leading-relaxed">
-              Has enviado tu solicitud el{' '}
-              <strong className="text-amber-200">
+            <h3 className="font-display text-sm font-bold text-[var(--ink-primary)]">
+              Solicitud Pendiente de Revisión
+            </h3>
+            <p className="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed">
+              Enviada el{' '}
+              <strong className="font-mono-tabular text-[var(--ink-primary)]">
                 {new Date(requestStatus.createdAt).toLocaleDateString('es-ES', {
                   day: 'numeric',
                   month: 'short',
@@ -113,62 +111,61 @@ export default function AdminRequestCard({ userEmail, userId }: AdminRequestCard
               .
             </p>
             {requestStatus.reason && (
-              <p className="text-[11px] text-slate-300 italic bg-black/20 px-3 py-1.5 rounded-xl mt-2 border border-white/5">
+              <p className="text-[11px] text-[var(--ink-secondary)] italic bg-[var(--bg-inset)] px-3 py-1.5 rounded-[2px] mt-2 border border-[var(--rule-hairline)]">
                 &ldquo;{requestStatus.reason}&rdquo;
               </p>
             )}
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">
-            En cuanto un superadministrador apruebe tu solicitud en su panel, tendrás acceso automático e inmediato.
+          <p className="text-[11px] text-[var(--ink-muted)]">
+            Cuando un superadministrador apruebe tu solicitud tendrás acceso automático.
           </p>
           <button
             type="button"
             onClick={loadStatus}
-            className="mt-2 text-xs font-bold text-amber-300 hover:text-white bg-amber-500/20 hover:bg-amber-500/30 px-4 py-1.5 rounded-xl transition-all cursor-pointer"
+            className="text-xs font-semibold text-[var(--sig-warn)] bg-[var(--bg-inset)] hover:bg-[var(--bg-elevated)] border border-[rgba(245,158,11,0.35)] px-4 py-1.5 rounded-[3px] transition-colors cursor-pointer"
           >
             Actualizar Estado
           </button>
         </div>
       ) : (
-        /* Formulario para enviar solicitud */
         <form
           onSubmit={handleSendRequest}
-          className="w-full bg-slate-950/70 p-5 rounded-2xl border border-white/[0.08] flex flex-col gap-3.5"
+          className="w-full bg-[var(--bg-inset)] p-4 sm:p-5 rounded-[3px] border border-[var(--rule-medium)] flex flex-col gap-3.5"
         >
           {requestStatus && requestStatus.status === 'rejected' && (
-            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-xs text-red-300 flex items-center gap-2">
+            <div className="p-3 rounded-[3px] bg-[var(--sig-danger-bg)] border border-[rgba(248,113,113,0.35)] text-xs text-[var(--sig-danger)] flex items-center gap-2">
               <AlertCircle size={15} className="shrink-0" />
               <span>Tu solicitud anterior fue rechazada. Puedes volver a enviarla indicando tu rol o motivo.</span>
             </div>
           )}
 
           <div className="flex flex-col gap-1.5 text-left">
-            <label className="text-xs font-bold uppercase tracking-wider text-slate-300">
+            <label className="font-mono-tabular text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
               Motivo o Rol en el Curso (opcional)
             </label>
             <textarea
               rows={3}
-              placeholder="Ej. Soy delegado de clase DM2A, quiero colaborar en las fechas del calendario o registro de tareas..."
+              placeholder="Ej. Soy delegado de clase DM2A, quiero colaborar en las fechas del calendario..."
               value={reason}
               maxLength={250}
               onChange={(e) => setReason(e.target.value)}
-              className="w-full bg-slate-900 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 resize-none"
+              className="w-full bg-[var(--bg-panel)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs text-[var(--ink-primary)] placeholder-[var(--ink-muted)] focus:outline-none focus:border-[var(--sig-active)] resize-none"
             />
           </div>
 
           <button
             type="submit"
             disabled={isPending}
-            className="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+            className="w-full py-2.5 rounded-[3px] bg-[var(--sig-active)] hover:bg-[#4adeaa] text-[#05140e] text-xs font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
           >
             {isPending ? (
               <>
-                <Loader2 size={15} className="animate-spin" />
+                <Loader2 size={14} className="animate-spin" />
                 Enviando solicitud...
               </>
             ) : (
               <>
-                <Send size={15} />
+                <Send size={14} />
                 Enviar Solicitud al Superadministrador
               </>
             )}
@@ -176,12 +173,11 @@ export default function AdminRequestCard({ userEmail, userId }: AdminRequestCard
         </form>
       )}
 
-      {/* Volver */}
       <Link
         href="/"
-        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/10 transition-all"
+        className="inline-flex items-center gap-2 px-4 py-2 rounded-[3px] bg-[var(--bg-elevated)] border border-[var(--rule-medium)] text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:border-[var(--rule-strong)] transition-colors"
       >
-        <ArrowLeft size={15} /> Volver al Horario
+        <ArrowLeft size={14} /> Volver al Horario
       </Link>
     </div>
   );

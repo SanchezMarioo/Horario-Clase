@@ -5,22 +5,27 @@ import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import {
+  getVerifiedPrimaryEmail,
+  isEnvSuperAdminEmail,
   isUserAdmin,
   isUserSuperAdmin,
   verifyAdminAuth,
   verifySuperAdminAuth,
 } from '@/lib/adminAuth';
+import { cuidOrIdSchema, sanitizePlainText } from '@/lib/validation';
 
 const addAdminSchema = z.object({
   email: z
     .string()
+    .trim()
     .email('Introduce un correo electrónico válido')
-    .transform((e) => e.trim().toLowerCase()),
+    .max(150, 'Correo demasiado largo')
+    .transform((e) => e.toLowerCase()),
   name: z
     .string()
     .max(60, 'El nombre no puede exceder 60 caracteres')
     .optional()
-    .transform((n) => n?.trim().replace(/[<>]/g, '')),
+    .transform((n) => (n ? sanitizePlainText(n) : undefined)),
   isSuper: z.boolean().optional(),
 });
 
@@ -54,7 +59,7 @@ export type AdminActionResponse<T> = {
 };
 
 /**
- * Consulta la lista completa de administradores del sistema.
+ * Consulta la lista de administradores del sistema (requiere rol Admin).
  */
 export async function getAdminsAction(): Promise<AdminActionResponse<AdminItem[]>> {
   try {
@@ -64,7 +69,6 @@ export async function getAdminsAction(): Promise<AdminActionResponse<AdminItem[]
       orderBy: { createdAt: 'desc' },
     });
 
-    // Mapear administradores desde la base de datos
     const list: AdminItem[] = dbAdmins.map((a) => ({
       id: a.id,
       email: a.email,
@@ -75,7 +79,6 @@ export async function getAdminsAction(): Promise<AdminActionResponse<AdminItem[]
       isEnvSuperadmin: false,
     }));
 
-    // Añadir emails de la variable de entorno si existen y no están en la lista
     const envAdmins = process.env.ADMIN_EMAILS;
     if (envAdmins && envAdmins.trim().length > 0) {
       const envList = envAdmins
@@ -89,7 +92,7 @@ export async function getAdminsAction(): Promise<AdminActionResponse<AdminItem[]
             id: `env-${envEmail}`,
             email: envEmail,
             name: 'Superadministrador (.env)',
-            addedBy: 'Archivo .env.local',
+            addedBy: 'Variable de entorno',
             createdAt: new Date().toISOString(),
             isEnvSuperadmin: true,
           });
@@ -107,13 +110,13 @@ export async function getAdminsAction(): Promise<AdminActionResponse<AdminItem[]
 }
 
 /**
- * Da de alta a un nuevo administrador introduciendo su email.
+ * Da de alta a un nuevo administrador (Solo Superadministradores).
  */
 export async function addAdminAction(
   formData: unknown
 ): Promise<AdminActionResponse<AdminItem>> {
   try {
-    const { userName, userEmail } = await verifyAdminAuth();
+    const { userName, userEmail } = await verifySuperAdminAuth();
     const validated = addAdminSchema.parse(formData);
 
     const existing = await prisma.appAdmin.findUnique({
@@ -127,11 +130,15 @@ export async function addAdminAction(
       };
     }
 
+    // Solo un superadmin definido en ADMIN_EMAILS puede otorgar rango isSuper
+    const canGrantSuper = Boolean(validated.isSuper && isEnvSuperAdminEmail(userEmail));
+
     const created = await prisma.appAdmin.create({
       data: {
         email: validated.email,
         name: validated.name || null,
         addedBy: `${userName} (${userEmail})`,
+        isSuper: canGrantSuper,
       },
     });
 
@@ -146,8 +153,9 @@ export async function addAdminAction(
         name: created.name,
         addedBy: created.addedBy,
         createdAt: created.createdAt.toISOString(),
+        isSuper: created.isSuper,
       },
-      message: `¡${validated.email} ha sido añadido como administrador!`,
+      message: `${validated.email} ha sido añadido como administrador.`,
     };
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -161,22 +169,23 @@ export async function addAdminAction(
 }
 
 /**
- * Revoca el rol de administrador a un usuario.
+ * Revoca el rol de administrador a un usuario (Solo Superadministradores).
  */
 export async function removeAdminAction(
   id: string
 ): Promise<AdminActionResponse<boolean>> {
   try {
-    const { userEmail } = await verifyAdminAuth();
+    const { userEmail } = await verifySuperAdminAuth();
+    const safeId = cuidOrIdSchema.parse(id);
 
-    if (id.startsWith('env-')) {
+    if (safeId.startsWith('env-')) {
       return {
         success: false,
-        error: 'No se puede eliminar un superadministrador configurado en el archivo .env.local',
+        error: 'No se puede eliminar un superadministrador configurado en el entorno.',
       };
     }
 
-    const target = await prisma.appAdmin.findUnique({ where: { id } });
+    const target = await prisma.appAdmin.findUnique({ where: { id: safeId } });
     if (!target) {
       return { success: false, error: 'Administrador no encontrado.' };
     }
@@ -188,7 +197,14 @@ export async function removeAdminAction(
       };
     }
 
-    await prisma.appAdmin.delete({ where: { id } });
+    if (target.isSuper && !isEnvSuperAdminEmail(userEmail)) {
+      return {
+        success: false,
+        error: 'Solo un superadministrador de entorno puede revocar a otro superadministrador.',
+      };
+    }
+
+    await prisma.appAdmin.delete({ where: { id: safeId } });
 
     revalidatePath('/admin');
     revalidatePath('/');
@@ -199,6 +215,9 @@ export async function removeAdminAction(
       message: `Se revocaron los permisos de ${target.email}`,
     };
   } catch (error) {
+    if (error instanceof z.ZodError) {
+      return { success: false, error: error.issues[0]?.message || 'ID inválido' };
+    }
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Error al eliminar administrador',
@@ -207,7 +226,7 @@ export async function removeAdminAction(
 }
 
 /**
- * Permite a un usuario autenticado enviar una solicitud para ser Administrador.
+ * Permite a un usuario autenticado con email verificado solicitar acceso de Administrador.
  */
 export async function requestAdminAccessAction(
   reason?: string
@@ -215,27 +234,30 @@ export async function requestAdminAccessAction(
   try {
     const { userId } = await auth();
     if (!userId) {
-      return { success: false, error: 'Debes iniciar sesión con tu cuenta de Clerk.' };
+      return { success: false, error: 'Debes iniciar sesión con tu cuenta.' };
     }
 
     const user = await currentUser();
-    const userEmail = user?.primaryEmailAddress?.emailAddress?.toLowerCase();
+    const userEmail = getVerifiedPrimaryEmail(user);
+    if (!userEmail) {
+      return {
+        success: false,
+        error: 'Tu cuenta debe tener un correo electrónico verificado.',
+      };
+    }
+
     const userName =
       user?.fullName ||
       (user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : null) ||
-      userEmail?.split('@')[0] ||
+      userEmail.split('@')[0] ||
       'Alumno';
-
-    if (!userEmail) {
-      return { success: false, error: 'Tu cuenta no tiene un correo electrónico válido asociado.' };
-    }
 
     const alreadyAdmin = await isUserAdmin(userEmail);
     if (alreadyAdmin) {
       return { success: false, error: 'Ya tienes permisos de administrador activos.' };
     }
 
-    const sanitizedReason = reason?.trim().replace(/[<>]/g, '').slice(0, 250) || null;
+    const sanitizedReason = reason ? sanitizePlainText(reason).slice(0, 250) || null : null;
 
     const request = await prisma.adminRequest.upsert({
       where: { userId },
@@ -270,7 +292,7 @@ export async function requestAdminAccessAction(
         createdAt: request.createdAt.toISOString(),
         updatedAt: request.updatedAt.toISOString(),
       },
-      message: '¡Solicitud enviada! Un superadministrador revisará y aprobará tu acceso.',
+      message: 'Solicitud enviada. Un superadministrador revisará tu acceso.',
     };
   } catch (error) {
     return {
@@ -310,19 +332,19 @@ export async function getMyAdminRequestStatusAction(): Promise<
         updatedAt: req.updatedAt.toISOString(),
       },
     };
-  } catch (error) {
+  } catch {
     return { success: false, error: 'Error al consultar estado de solicitud' };
   }
 }
 
 /**
- * Consulta la lista de solicitudes de acceso pendientes (Para Superadministradores y Administradores).
+ * Consulta las solicitudes de acceso pendientes (Solo Superadministradores).
  */
 export async function getPendingAdminRequestsAction(): Promise<
   AdminActionResponse<AdminRequestItem[]>
 > {
   try {
-    await verifyAdminAuth();
+    await verifySuperAdminAuth();
     const requests = await prisma.adminRequest.findMany({
       where: { status: 'pending' },
       orderBy: { createdAt: 'desc' },
@@ -351,7 +373,7 @@ export async function getPendingAdminRequestsAction(): Promise<
 }
 
 /**
- * Acepta una solicitud de acceso dando de alta al usuario como Administrador (Solo Superadministradores).
+ * Acepta una solicitud pendiente dando de alta al usuario como Administrador (Solo Superadministradores).
  */
 export async function approveAdminRequestAction(
   requestId: string
@@ -359,37 +381,41 @@ export async function approveAdminRequestAction(
   try {
     const { userEmail: superAdminEmail, userName: superAdminName } =
       await verifySuperAdminAuth();
+    const safeRequestId = cuidOrIdSchema.parse(requestId);
 
     const request = await prisma.adminRequest.findUnique({
-      where: { id: requestId },
+      where: { id: safeRequestId },
     });
 
     if (!request) {
       return { success: false, error: 'Solicitud no encontrada.' };
     }
 
-    // 1. Dar de alta en AppAdmin
-    await prisma.appAdmin.upsert({
-      where: { email: request.userEmail },
-      update: {
-        name: request.userName,
-      },
-      create: {
-        email: request.userEmail,
-        name: request.userName,
-        addedBy: `${superAdminName} (${superAdminEmail})`,
-        isSuper: false,
-      },
-    });
+    if (request.status !== 'pending') {
+      return { success: false, error: 'Esta solicitud ya fue procesada.' };
+    }
 
-    // 2. Marcar solicitud como aprobada
-    await prisma.adminRequest.update({
-      where: { id: requestId },
-      data: {
-        status: 'approved',
-        reviewedBy: superAdminEmail,
-      },
-    });
+    await prisma.$transaction([
+      prisma.appAdmin.upsert({
+        where: { email: request.userEmail },
+        update: {
+          name: request.userName,
+        },
+        create: {
+          email: request.userEmail,
+          name: request.userName,
+          addedBy: `${superAdminName} (${superAdminEmail})`,
+          isSuper: false,
+        },
+      }),
+      prisma.adminRequest.update({
+        where: { id: safeRequestId },
+        data: {
+          status: 'approved',
+          reviewedBy: superAdminEmail,
+        },
+      }),
+    ]);
 
     revalidatePath('/admin');
     revalidatePath('/');
@@ -397,9 +423,12 @@ export async function approveAdminRequestAction(
     return {
       success: true,
       data: true,
-      message: `¡${request.userEmail} ha sido aceptado como Administrador!`,
+      message: `${request.userEmail} ha sido aceptado como Administrador.`,
     };
   } catch (error) {
+    if (error instanceof z.ZodError) {
+      return { success: false, error: error.issues[0]?.message || 'ID inválido' };
+    }
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Error al aprobar solicitud',
@@ -408,24 +437,29 @@ export async function approveAdminRequestAction(
 }
 
 /**
- * Rechaza una solicitud de acceso (Solo Superadministradores).
+ * Rechaza una solicitud de acceso pendiente (Solo Superadministradores).
  */
 export async function rejectAdminRequestAction(
   requestId: string
 ): Promise<AdminActionResponse<boolean>> {
   try {
     const { userEmail: superAdminEmail } = await verifySuperAdminAuth();
+    const safeRequestId = cuidOrIdSchema.parse(requestId);
 
     const request = await prisma.adminRequest.findUnique({
-      where: { id: requestId },
+      where: { id: safeRequestId },
     });
 
     if (!request) {
       return { success: false, error: 'Solicitud no encontrada.' };
     }
 
+    if (request.status !== 'pending') {
+      return { success: false, error: 'Esta solicitud ya fue procesada.' };
+    }
+
     await prisma.adminRequest.update({
-      where: { id: requestId },
+      where: { id: safeRequestId },
       data: {
         status: 'rejected',
         reviewedBy: superAdminEmail,
@@ -440,6 +474,9 @@ export async function rejectAdminRequestAction(
       message: `Solicitud de ${request.userEmail} rechazada.`,
     };
   } catch (error) {
+    if (error instanceof z.ZodError) {
+      return { success: false, error: error.issues[0]?.message || 'ID inválido' };
+    }
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Error al rechazar solicitud',
@@ -457,7 +494,7 @@ export async function checkIsAdminAction(): Promise<{
 }> {
   try {
     const user = await currentUser();
-    const email = user?.primaryEmailAddress?.emailAddress?.toLowerCase();
+    const email = getVerifiedPrimaryEmail(user);
     if (!email) return { isAdmin: false, isSuper: false };
     const isAdmin = await isUserAdmin(email);
     const isSuper = isAdmin ? await isUserSuperAdmin(email) : false;
@@ -466,4 +503,3 @@ export async function checkIsAdminAction(): Promise<{
     return { isAdmin: false, isSuper: false };
   }
 }
-

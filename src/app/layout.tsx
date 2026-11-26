@@ -1,19 +1,12 @@
 import type { Metadata } from 'next';
-import { Plus_Jakarta_Sans } from 'next/font/google';
 import { ClerkProvider } from '@clerk/nextjs';
 import { Toaster } from 'sonner';
 import './globals.css';
 
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  variable: '--font-jakarta',
-  weight: ['300', '400', '500', '600', '700', '800'],
-  display: 'swap',
-});
-
 export const metadata: Metadata = {
-  title: 'Horario DM2A · Desarrollo de Aplicaciones Multiplataforma',
-  description: 'Horario de clases y límite de faltas de asistencia (12% currículo) para DM2A',
+  title: 'DM2A · Horario y Límite de Faltas (2º DAM)',
+  description:
+    'Consola de control de horario semanal, agenda compartida y límite de faltas de asistencia (12% currículo) para 2º DAM (DM2A).',
 };
 
 export default function RootLayout({
@@ -23,35 +16,34 @@ export default function RootLayout({
 }>) {
   return (
     <ClerkProvider>
-      <html lang="es" className={plusJakartaSans.variable}>
-        <body className="font-sans antialiased bg-[#090d16] text-[#f8fafc] min-h-screen flex flex-col items-center px-4 py-8 md:py-12 relative overflow-x-hidden selection:bg-indigo-500/30 selection:text-indigo-200">
-          {/* Ambient background glows */}
-          <div
-            aria-hidden="true"
-            className="fixed -top-[120px] left-[10%] w-[500px] h-[500px] bg-[radial-gradient(circle,rgba(99,102,241,0.18)_0%,rgba(0,0,0,0)_70%)] -z-10 pointer-events-none blur-[40px]"
+      <html lang="es">
+        <head>
+          <link rel="preconnect" href="https://fonts.googleapis.com" />
+          <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+          <link
+            rel="stylesheet"
+            href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
           />
-          <div
-            aria-hidden="true"
-            className="fixed -bottom-[150px] right-[10%] w-[550px] h-[550px] bg-[radial-gradient(circle,rgba(236,72,153,0.15)_0%,rgba(0,0,0,0)_70%)] -z-10 pointer-events-none blur-[50px]"
-          />
+        </head>
+        <body className="font-sans antialiased bg-[var(--bg-canvas)] text-[var(--ink-primary)] min-h-screen flex flex-col items-center px-3 py-2.5 sm:px-5 sm:py-3 relative overflow-x-hidden selection:bg-[var(--sig-active-bg)] selection:text-[var(--sig-active)]">
           {children}
 
-          {/* Toast notifications flotantes */}
           <Toaster
             theme="dark"
             position="top-right"
             richColors
             closeButton
             visibleToasts={2}
-            duration={2200}
+            duration={2400}
             gap={8}
             toastOptions={{
               style: {
-                background: 'rgba(15, 23, 42, 0.95)',
-                border: '1px solid rgba(255, 255, 255, 0.12)',
-                backdropFilter: 'blur(20px)',
-                color: '#f8fafc',
+                background: '#151816',
+                border: '1px solid rgba(236, 232, 223, 0.18)',
+                borderRadius: '4px',
+                color: '#ece8df',
                 fontSize: '13px',
+                fontFamily: 'var(--font-sans)',
               },
             }}
           />

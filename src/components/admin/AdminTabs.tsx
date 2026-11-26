@@ -21,30 +21,33 @@ export default function AdminTabs({
   pendingRequestCount,
 }: AdminTabsProps) {
   return (
-    <nav aria-label="Secciones del Panel de Administración" className="flex items-center gap-2 p-1.5 rounded-2xl bg-slate-900/80 border border-white/10 backdrop-blur-xl w-fit">
+    <nav
+      aria-label="Secciones del Panel de Administración"
+      className="inline-flex flex-wrap items-center gap-1 p-1 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--rule-medium)] w-fit"
+    >
       <button
         type="button"
         onClick={() => onSectionChange('faltas')}
-        className={`flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+        className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-[2px] text-xs font-semibold transition-colors cursor-pointer ${
           activeSection === 'faltas'
-            ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
-            : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
+            ? 'bg-[var(--sig-active-bg)] text-[var(--sig-active)] border border-[rgba(52,211,153,0.45)]'
+            : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] border border-transparent'
         }`}
       >
-        <Table2 size={16} /> Control de Faltas (12%)
+        <Table2 size={14} /> Control de Faltas (12%)
       </button>
 
       <button
         type="button"
         onClick={() => onSectionChange('calendario')}
-        className={`flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+        className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-[2px] text-xs font-semibold transition-colors cursor-pointer ${
           activeSection === 'calendario'
-            ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
-            : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
+            ? 'bg-[var(--sig-active-bg)] text-[var(--sig-active)] border border-[rgba(52,211,153,0.45)]'
+            : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] border border-transparent'
         }`}
       >
-        <Calendar size={16} /> Gestión del Calendario y Exámenes
-        <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-white/10 text-white">
+        <Calendar size={14} /> Gestión del Calendario
+        <span className="font-mono-tabular text-[10px] px-1.5 py-0.2 rounded-[2px] bg-[var(--bg-inset)] border border-[var(--rule-hairline)] text-[var(--ink-primary)]">
           {eventCount}
         </span>
       </button>
@@ -52,19 +55,19 @@ export default function AdminTabs({
       <button
         type="button"
         onClick={() => onSectionChange('admins')}
-        className={`flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+        className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-[2px] text-xs font-semibold transition-colors cursor-pointer ${
           activeSection === 'admins'
-            ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
-            : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
+            ? 'bg-[var(--sig-active-bg)] text-[var(--sig-active)] border border-[rgba(52,211,153,0.45)]'
+            : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] border border-transparent'
         }`}
       >
-        <ShieldCheck size={16} /> Administradores
+        <ShieldCheck size={14} /> Administradores
         {pendingRequestCount > 0 && (
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500 text-black font-extrabold animate-pulse">
+          <span className="font-mono-tabular text-[10px] px-1.5 py-0.2 rounded-[2px] bg-[var(--sig-warn)] text-[#05140e] font-bold">
             {pendingRequestCount}
           </span>
         )}
-        <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-white/10 text-white">
+        <span className="font-mono-tabular text-[10px] px-1.5 py-0.2 rounded-[2px] bg-[var(--bg-inset)] border border-[var(--rule-hairline)] text-[var(--ink-primary)]">
           {adminCount}
         </span>
       </button>

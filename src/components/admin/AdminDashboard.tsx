@@ -92,9 +92,11 @@ export default function AdminDashboard({
   };
 
   useEffect(() => {
-    reloadRequests();
+    if (isSuperAdmin) {
+      reloadRequests();
+    }
     reloadSummaries();
-  }, []);
+  }, [isSuperAdmin]);
 
   // Lista de alumnos únicos
   const distinctStudents = React.useMemo(() => {
@@ -326,11 +328,9 @@ export default function AdminDashboard({
     : activeStats.filter((s) => s.status === 'warning').length;
 
   return (
-    <div className="w-full max-w-[1240px] flex flex-col gap-6">
-      {/* Cabecera */}
+    <div className="w-full max-w-[1480px] flex flex-col gap-4">
       <AdminHeader userEmail={userEmail} isSuperAdmin={isSuperAdmin} />
 
-      {/* Navegación por pestañas */}
       <AdminTabs
         activeSection={activeSection}
         onSectionChange={setActiveSection}
@@ -339,22 +339,21 @@ export default function AdminDashboard({
         pendingRequestCount={pendingRequests.length}
       />
 
-      {/* Pestaña: Control de Faltas */}
       {activeSection === 'faltas' && (
         <>
           {/* Selector de Ámbito / Alumno */}
-          <div className="bg-slate-900/80 border border-white/10 p-4 rounded-3xl backdrop-blur-xl flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] px-4 py-3.5 rounded-[4px] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-2xl bg-indigo-500/10 text-indigo-400">
-                {isAllStudents ? <Users size={20} /> : <User size={20} />}
+              <div className="p-2 rounded-[3px] bg-[var(--sig-active-bg)] border border-[rgba(52,211,153,0.35)] text-[var(--sig-active)]">
+                {isAllStudents ? <Users size={18} /> : <User size={18} />}
               </div>
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Seguimiento de Asistencia (12% Individual por Alumno)
+                <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)] block">
+                  Seguimiento de Asistencia · 12% Individual
                 </span>
-                <span className="text-sm font-bold text-white">
+                <span className="font-display text-sm font-bold text-[var(--ink-primary)]">
                   {isAllStudents
-                    ? 'Resumen General del Grupo'
+                    ? 'Resumen General del Grupo DM2A'
                     : `Expediente de ${selectedStudentSummary?.userName || 'Alumno'}`}
                 </span>
               </div>
@@ -364,11 +363,11 @@ export default function AdminDashboard({
               <select
                 value={selectedStudentKey}
                 onChange={(e) => setSelectedStudentKey(e.target.value)}
-                className="bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500 cursor-pointer"
+                className="bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)] cursor-pointer"
               >
-                <option value="all">👥 Todos los alumnos (Visión Global)</option>
+                <option value="all">Todos los alumnos (Visión Global)</option>
                 {adminUserId && (
-                  <option value={adminUserId}>👤 Mis Faltas Personales</option>
+                  <option value={adminUserId}>Mis Faltas Personales</option>
                 )}
                 {distinctStudents
                   .filter((s) => s.userId !== adminUserId)
@@ -377,7 +376,7 @@ export default function AdminDashboard({
                     const hoursText = sum ? `${sum.totalHours}h` : '0h';
                     return (
                       <option key={s.userId} value={s.userId}>
-                        🧑 {s.userName} ({hoursText})
+                        {s.userName} ({hoursText})
                       </option>
                     );
                   })}
@@ -387,7 +386,7 @@ export default function AdminDashboard({
                 <button
                   type="button"
                   onClick={() => setSelectedStudentKey('all')}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-xs font-semibold text-slate-300 hover:text-white transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[3px] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--rule-medium)] text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
                 >
                   <ArrowLeft size={14} /> Volver a todos
                 </button>
@@ -395,7 +394,6 @@ export default function AdminDashboard({
             </div>
           </div>
 
-          {/* Tarjetas de Métricas */}
           <AbsenceMetricsCards
             totalHours={activeTotalHours}
             justifiedHours={activeJustifiedHours}
@@ -403,57 +401,55 @@ export default function AdminDashboard({
             alertCount={activeAlertCount}
           />
 
-          {/* Si estamos en visión individual de alumno, mostrar su cuadrícula del 12% */}
           {!isAllStudents ? (
             <ModuleLimitsGrid stats={activeStats} />
           ) : (
-            /* En visión global, mostrar listado de alumnos y su estado individual */
-            <div className="bg-slate-900/60 border border-white/[0.08] p-5 rounded-3xl backdrop-blur-xl">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-300 mb-3 flex items-center gap-2">
-                <Users size={16} className="text-indigo-400" />
+            <div className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] p-4 sm:p-5 rounded-[4px]">
+              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-secondary)] mb-3 flex items-center gap-2">
+                <Users size={15} className="text-[var(--sig-active)]" />
                 Alumnos con Faltas Registradas ({summaries.length})
               </h3>
               {summaries.length === 0 ? (
-                <div className="py-8 text-center text-slate-500 text-xs flex flex-col items-center gap-2">
-                  <CheckCircle2 size={32} className="text-slate-600" />
+                <div className="py-8 text-center text-[var(--ink-muted)] text-xs flex flex-col items-center gap-2">
+                  <CheckCircle2 size={28} className="text-[var(--sig-active)]" />
                   <span>No hay faltas registradas en la clase.</span>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
                   {summaries.map((s) => (
                     <div
                       key={s.userId}
                       onClick={() => setSelectedStudentKey(s.userId)}
-                      className="p-4 rounded-2xl bg-white/[0.02] hover:bg-white/[0.05] border border-white/[0.06] hover:border-indigo-500/40 transition-all cursor-pointer flex flex-col justify-between gap-3 group"
+                      className="p-3.5 rounded-[3px] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--rule-hairline)] hover:border-[var(--sig-active)] transition-colors cursor-pointer flex flex-col justify-between gap-2.5 group"
                     >
                       <div className="flex justify-between items-start gap-2">
                         <div>
-                          <span className="text-xs font-bold text-white group-hover:text-indigo-300 transition-colors block">
+                          <span className="text-xs font-bold text-[var(--ink-primary)] group-hover:text-[var(--sig-active)] transition-colors block">
                             {s.userName}
                           </span>
-                          <span className="text-[11px] text-slate-500 truncate block max-w-[180px]">
+                          <span className="font-mono-tabular text-[11px] text-[var(--ink-muted)] truncate block max-w-[200px]">
                             {s.userEmail || 'Sin email'}
                           </span>
                         </div>
-                        <span className="text-xs font-bold px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 whitespace-nowrap">
+                        <span className="font-mono-tabular text-xs font-bold px-2 py-0.5 rounded-[2px] bg-[var(--sig-active-bg)] text-[var(--sig-active)] border border-[rgba(52,211,153,0.35)] whitespace-nowrap">
                           {s.totalHours}h
                         </span>
                       </div>
 
-                      <div className="flex items-center justify-between text-[11px] pt-2 border-t border-white/5">
-                        <span className="text-slate-400">
+                      <div className="flex items-center justify-between text-[11px] pt-2 border-t border-[var(--rule-hairline)]">
+                        <span className="font-mono-tabular text-[var(--ink-secondary)]">
                           {s.totalRecords} {s.totalRecords === 1 ? 'registro' : 'registros'}
                         </span>
                         {s.riskCount > 0 ? (
-                          <span className="text-red-400 font-bold flex items-center gap-1">
+                          <span className="font-mono-tabular text-[var(--sig-danger)] font-semibold flex items-center gap-1">
                             <ShieldAlert size={12} /> {s.riskCount} en riesgo
                           </span>
                         ) : s.alertCount > 0 ? (
-                          <span className="text-amber-400 font-bold flex items-center gap-1">
-                            <ShieldAlert size={12} /> {s.alertCount} en alerta
+                          <span className="font-mono-tabular text-[var(--sig-warn)] font-semibold flex items-center gap-1">
+                            <ShieldAlert size={12} /> {s.alertCount} en aviso
                           </span>
                         ) : (
-                          <span className="text-emerald-400 font-medium flex items-center gap-1">
+                          <span className="font-mono-tabular text-[var(--sig-ok)] font-medium flex items-center gap-1">
                             <CheckCircle2 size={12} /> Correcto
                           </span>
                         )}
@@ -508,21 +504,26 @@ export default function AdminDashboard({
       {activeSection === 'admins' && (
         <section className="flex flex-col gap-6">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <AddAdminForm onAddAdmin={handleAddAdmin} isPending={isPending} />
-            <div className="lg:col-span-2">
+            {isSuperAdmin && (
+              <AddAdminForm onAddAdmin={handleAddAdmin} isPending={isPending} />
+            )}
+            <div className={isSuperAdmin ? 'lg:col-span-2' : 'lg:col-span-3'}>
               <AdminListTable
                 admins={admins}
                 currentUserEmail={userEmail}
                 onRemoveAdmin={handleRemoveAdmin}
                 isPending={isPending}
+                canManage={isSuperAdmin}
               />
             </div>
-            <AdminPendingRequests
-              requests={pendingRequests}
-              onApprove={handleApproveRequest}
-              onReject={handleRejectRequest}
-              onRefresh={reloadRequests}
-            />
+            {isSuperAdmin && (
+              <AdminPendingRequests
+                requests={pendingRequests}
+                onApprove={handleApproveRequest}
+                onReject={handleRejectRequest}
+                onRefresh={reloadRequests}
+              />
+            )}
           </div>
         </section>
       )}
