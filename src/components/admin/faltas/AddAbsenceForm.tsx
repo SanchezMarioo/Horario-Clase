@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Plus, Calendar, Clock, FileText } from 'lucide-react';
 import { SubjectId } from '@/types/schedule';
 import { SUBJECT_MODULES } from '@/data/scheduleData';
+import DatePicker from '@/components/ui/DatePicker';
 
 interface AddAbsenceFormProps {
   onAddAbsence: (data: {
@@ -133,13 +134,7 @@ export default function AddAbsenceForm({
             <label className="font-mono-tabular text-[10px] uppercase tracking-[0.08em] text-[var(--ink-muted)] mb-1.5 flex items-center gap-1">
               <Calendar size={12} className="text-[var(--sig-active)]" /> Fecha
             </label>
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              required
-              className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs font-mono-tabular text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)]"
-            />
+            <DatePicker value={date} onChange={setDate} />
           </div>
 
           <div>

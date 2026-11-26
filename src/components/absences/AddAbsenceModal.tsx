@@ -19,6 +19,7 @@ import { toast } from 'sonner';
 import { SubjectId } from '@/types/schedule';
 import { SUBJECT_MODULES, SUBJECT_MAP } from '@/data/scheduleData';
 import { addAbsenceAction } from '@/app/actions/absences';
+import DatePicker from '@/components/ui/DatePicker';
 
 interface AddAbsenceModalProps {
   isOpen: boolean;
@@ -109,13 +110,13 @@ export default function AddAbsenceModal({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-[2px] overflow-y-auto"
+      className="modal-backdrop-in fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-[2px] overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className="relative w-full max-w-lg bg-[var(--bg-panel)] border border-[var(--rule-strong)] border-t-2 border-t-[var(--sig-active)] rounded-[4px] shadow-2xl flex flex-col max-h-[90vh] overflow-hidden my-auto"
+        className="modal-panel-in relative w-full max-w-lg bg-[var(--bg-panel)] border border-[var(--rule-strong)] border-t-2 border-t-[var(--sig-active)] rounded-[4px] shadow-2xl flex flex-col max-h-[90vh] overflow-hidden my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Cabecera */}
@@ -209,13 +210,7 @@ export default function AddAbsenceModal({
                   <label className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--ink-muted)] mb-1.5 flex items-center gap-1">
                     <Calendar size={12} className="text-[var(--sig-active)]" /> Fecha
                   </label>
-                  <input
-                    type="date"
-                    required
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs font-mono-tabular text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)]"
-                  />
+                  <DatePicker value={date} onChange={setDate} />
                 </div>
 
                 <div>

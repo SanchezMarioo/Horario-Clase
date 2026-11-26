@@ -17,10 +17,11 @@ import {
   Star,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { AcademicEvent, CalendarEventType, EventPriority } from '@/types/calendar';
+import { AcademicEvent, CalendarEventType } from '@/types/calendar';
 import { SubjectId } from '@/types/schedule';
 import { SUBJECT_MODULES } from '@/data/scheduleData';
 import { createEventAction, updateEventAction } from '@/app/actions/calendar';
+import DatePicker from '@/components/ui/DatePicker';
 
 interface AddEventModalProps {
   isOpen: boolean;
@@ -62,7 +63,6 @@ export default function AddEventModal({
   const [subjectId, setSubjectId] = useState<SubjectId | 'general'>('sub-multimedia');
   const [date, setDate] = useState(getInitialDate());
   const [time, setTime] = useState('');
-  const [priority, setPriority] = useState<EventPriority>('medium');
   const [description, setDescription] = useState('');
   const [isOfficial, setIsOfficial] = useState(true);
   const [isPending, startTransition] = useTransition();
@@ -75,7 +75,6 @@ export default function AddEventModal({
         setSubjectId(eventToEdit.subjectId);
         setDate(eventToEdit.date);
         setTime(eventToEdit.time || '');
-        setPriority(eventToEdit.priority);
         setDescription(eventToEdit.description || '');
         setIsOfficial(eventToEdit.isOfficial);
       } else {
@@ -84,7 +83,6 @@ export default function AddEventModal({
         setSubjectId('sub-multimedia');
         setDate(defaultDate || getInitialDate());
         setTime('');
-        setPriority('medium');
         setDescription('');
         setIsOfficial(true);
       }
@@ -120,7 +118,7 @@ export default function AddEventModal({
                 subjectId,
                 date,
                 time: time || undefined,
-                priority,
+                priority: eventToEdit.priority,
                 description: description.trim() ? description.trim() : undefined,
                 isOfficial: isAdmin ? isOfficial : eventToEdit.isOfficial,
               })
@@ -130,7 +128,7 @@ export default function AddEventModal({
                 subjectId,
                 date,
                 time: time || undefined,
-                priority,
+                priority: 'medium',
                 description: description.trim() ? description.trim() : undefined,
                 isOfficial: isAdmin ? isOfficial : true,
               });
@@ -170,13 +168,13 @@ export default function AddEventModal({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-[2px] overflow-y-auto"
+      className="modal-backdrop-in fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-[2px] overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className="relative w-full max-w-xl bg-[var(--bg-panel)] border border-[var(--rule-strong)] border-t-2 border-t-[var(--sig-active)] rounded-[4px] shadow-2xl flex flex-col max-h-[92vh] overflow-hidden my-auto"
+        className="modal-panel-in relative w-full max-w-xl bg-[var(--bg-panel)] border border-[var(--rule-strong)] border-t-2 border-t-[var(--sig-active)] rounded-[4px] shadow-2xl flex flex-col max-h-[92vh] overflow-hidden my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Cabecera */}
@@ -353,13 +351,7 @@ export default function AddEventModal({
                   <label className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--ink-muted)] mb-1.5 flex items-center gap-1.5">
                     <Calendar size={12} className="text-[var(--sig-active)]" /> Fecha <span className="text-[var(--sig-danger)]">*</span>
                   </label>
-                  <input
-                    type="date"
-                    required
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs font-mono-tabular text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)] cursor-pointer"
-                  />
+                  <DatePicker value={date} onChange={setDate} />
                 </div>
 
                 <div>
@@ -372,34 +364,6 @@ export default function AddEventModal({
                     onChange={(e) => setTime(e.target.value)}
                     className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs font-mono-tabular text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)] cursor-pointer"
                   />
-                </div>
-              </div>
-
-              {/* Prioridad */}
-              <div>
-                <label className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--ink-muted)] block mb-1.5">
-                  Prioridad
-                </label>
-                <div className="flex gap-2">
-                  {[
-                    { id: 'low', label: 'Baja', dot: 'bg-[var(--ink-muted)]', active: 'bg-[var(--bg-elevated)] border-[var(--rule-strong)] text-[var(--ink-primary)]' },
-                    { id: 'medium', label: 'Media', dot: 'bg-[var(--sig-warn)]', active: 'bg-[var(--sig-warn-bg)] border-[rgba(245,158,11,0.45)] text-[var(--sig-warn)]' },
-                    { id: 'high', label: 'Alta', dot: 'bg-[var(--sig-danger)]', active: 'bg-[var(--sig-danger-bg)] border-[rgba(248,113,113,0.45)] text-[var(--sig-danger)]' },
-                  ].map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => setPriority(p.id as EventPriority)}
-                      className={`flex-1 py-2 px-3 text-xs font-semibold rounded-[3px] border transition-colors cursor-pointer flex items-center justify-center gap-2 ${
-                        priority === p.id
-                          ? p.active
-                          : 'bg-[var(--bg-inset)] border-[var(--rule-hairline)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                      }`}
-                    >
-                      <span className={`w-2 h-2 rounded-full ${p.dot}`} />
-                      {p.label}
-                    </button>
-                  ))}
                 </div>
               </div>
 

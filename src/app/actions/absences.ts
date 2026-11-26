@@ -1,8 +1,9 @@
 'use server';
 
-import { auth, currentUser } from '@clerk/nextjs/server';
+import { auth } from '@clerk/nextjs/server';
 import { z } from 'zod';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, updateTag } from 'next/cache';
+import { CACHE_TAGS } from '@/lib/cacheTags';
 import {
   createAbsence,
   deleteAbsenceById,
@@ -10,8 +11,10 @@ import {
   calculateAbsenceStats,
   getStudentSummaries,
 } from '@/lib/absencesStore';
+import { calculateModuleStatsFromRecords } from '@/lib/absenceStats';
 import { prisma } from '@/lib/prisma';
 import {
+  getCachedCurrentUser,
   getCurrentUserAuth,
   getVerifiedPrimaryEmail,
   isUserAdmin,
@@ -106,6 +109,7 @@ export async function addAbsenceAction(
       finalUserEmail || undefined
     );
 
+    updateTag(CACHE_TAGS.absences);
     revalidatePath('/admin');
     revalidatePath('/');
 
@@ -151,6 +155,7 @@ export async function deleteAbsenceAction(id: string): Promise<ActionResponse<bo
       return { success: false, error: 'Falta no encontrada' };
     }
 
+    updateTag(CACHE_TAGS.absences);
     revalidatePath('/admin');
     revalidatePath('/');
 
@@ -259,10 +264,11 @@ export async function getMyAbsencesAction(): Promise<
       };
     }
 
-    const user = await currentUser();
+    const user = await getCachedCurrentUser();
     const userEmail = getVerifiedPrimaryEmail(user);
     const records = await readAbsences(userId, userEmail ?? undefined);
-    const stats = await calculateAbsenceStats(userId, false, userEmail);
+    // Calcular stats en memoria desde los registros ya obtenidos (evita 2ª consulta SQL)
+    const stats = calculateModuleStatsFromRecords(records);
     const totalHours = Number(records.reduce((sum, r) => sum + r.hours, 0).toFixed(2));
     const justifiedHours = Number(
       records
@@ -301,7 +307,7 @@ export async function getPublicStatsAction(): Promise<ActionResponse<ModuleAbsen
       return { success: true, data: stats };
     }
 
-    const user = await currentUser();
+    const user = await getCachedCurrentUser();
     const userEmail = getVerifiedPrimaryEmail(user);
     const stats = await calculateAbsenceStats(userId, false, userEmail);
     return { success: true, data: stats };

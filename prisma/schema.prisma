@@ -25,8 +25,9 @@ model AcademicEvent {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  @@index([date])
+  @@index([date, time])
   @@index([subjectId])
+  @@index([completed, date, time])
 }
 
 model Absence {
@@ -42,7 +43,10 @@ model Absence {
   createdAt DateTime @default(now())
 
   @@index([subjectId])
-  @@index([userId])
+  @@index([date(sort: Desc)])
+  @@index([userId, date])
+  @@index([userId, subjectId, justified])
+  @@index([userEmail, subjectId, justified])
 }
 
 model AppAdmin {
@@ -66,5 +70,6 @@ model AdminRequest {
   updatedAt  DateTime @updatedAt
 
   @@index([status])
+  @@index([status, createdAt])
 }
 

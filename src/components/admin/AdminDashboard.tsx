@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useTransition } from 'react';
+import React, { useState, useTransition } from 'react';
 import { AbsenceRecord, ModuleAbsenceStats, StudentAbsenceSummary } from '@/types/absence';
 import { AcademicEvent } from '@/types/calendar';
 import { SubjectId } from '@/types/schedule';
@@ -42,6 +42,7 @@ interface AdminDashboardProps {
   initialSummaries?: StudentAbsenceSummary[];
   initialEvents?: AcademicEvent[];
   initialAdmins?: AdminItem[];
+  initialPendingRequests?: AdminRequestItem[];
   userEmail?: string;
   adminUserId?: string;
   isSuperAdmin?: boolean;
@@ -53,6 +54,7 @@ export default function AdminDashboard({
   initialSummaries = [],
   initialEvents = [],
   initialAdmins = [],
+  initialPendingRequests = [],
   userEmail,
   adminUserId,
   isSuperAdmin = false,
@@ -64,7 +66,8 @@ export default function AdminDashboard({
   const [selectedStudentKey, setSelectedStudentKey] = useState<string>('all');
   const [events, setEvents] = useState<AcademicEvent[]>(initialEvents);
   const [admins, setAdmins] = useState<AdminItem[]>(initialAdmins);
-  const [pendingRequests, setPendingRequests] = useState<AdminRequestItem[]>([]);
+  const [pendingRequests, setPendingRequests] =
+    useState<AdminRequestItem[]>(initialPendingRequests);
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
   const [selectedFilter, setSelectedFilter] = useState<'all' | SubjectId>('all');
 
@@ -90,13 +93,6 @@ export default function AdminDashboard({
       setPendingRequests(res.data);
     }
   };
-
-  useEffect(() => {
-    if (isSuperAdmin) {
-      reloadRequests();
-    }
-    reloadSummaries();
-  }, [isSuperAdmin]);
 
   // Lista de alumnos únicos
   const distinctStudents = React.useMemo(() => {

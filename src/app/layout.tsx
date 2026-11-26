@@ -30,20 +30,20 @@ export default function RootLayout({
 
           <Toaster
             theme="dark"
-            position="top-right"
-            richColors
+            position="bottom-right"
             closeButton
-            visibleToasts={2}
-            duration={2400}
-            gap={8}
+            visibleToasts={3}
+            duration={2800}
+            gap={10}
             toastOptions={{
-              style: {
-                background: '#151816',
-                border: '1px solid rgba(236, 232, 223, 0.18)',
-                borderRadius: '4px',
-                color: '#ece8df',
-                fontSize: '13px',
-                fontFamily: 'var(--font-sans)',
+              unstyled: false,
+              classNames: {
+                toast: 'dm2a-toast',
+                title: 'dm2a-toast-title',
+                description: 'dm2a-toast-desc',
+                actionButton: 'dm2a-toast-action',
+                cancelButton: 'dm2a-toast-cancel',
+                closeButton: 'dm2a-toast-close',
               },
             }}
           />

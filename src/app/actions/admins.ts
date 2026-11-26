@@ -1,18 +1,28 @@
 'use server';
 
-import { auth, currentUser } from '@clerk/nextjs/server';
+import { auth } from '@clerk/nextjs/server';
 import { z } from 'zod';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, updateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
+import { CACHE_TAGS } from '@/lib/cacheTags';
 import {
+  AdminItem,
+  AdminRequestItem,
+  fetchAdminsList,
+  fetchPendingAdminRequestsList,
+} from '@/lib/adminStore';
+import {
+  getAdminRole,
+  getCachedCurrentUser,
   getVerifiedPrimaryEmail,
   isEnvSuperAdminEmail,
   isUserAdmin,
-  isUserSuperAdmin,
   verifyAdminAuth,
   verifySuperAdminAuth,
 } from '@/lib/adminAuth';
 import { cuidOrIdSchema, sanitizePlainText } from '@/lib/validation';
+
+export type { AdminItem, AdminRequestItem };
 
 const addAdminSchema = z.object({
   email: z
@@ -29,28 +39,6 @@ const addAdminSchema = z.object({
   isSuper: z.boolean().optional(),
 });
 
-export type AdminItem = {
-  id: string;
-  email: string;
-  name: string | null;
-  addedBy: string | null;
-  createdAt: string;
-  isSuper?: boolean;
-  isEnvSuperadmin?: boolean;
-};
-
-export type AdminRequestItem = {
-  id: string;
-  userId: string;
-  userEmail: string;
-  userName: string | null;
-  reason: string | null;
-  status: string;
-  reviewedBy: string | null;
-  createdAt: string;
-  updatedAt: string;
-};
-
 export type AdminActionResponse<T> = {
   success: boolean;
   data?: T;
@@ -64,42 +52,7 @@ export type AdminActionResponse<T> = {
 export async function getAdminsAction(): Promise<AdminActionResponse<AdminItem[]>> {
   try {
     await verifyAdminAuth();
-
-    const dbAdmins = await prisma.appAdmin.findMany({
-      orderBy: { createdAt: 'desc' },
-    });
-
-    const list: AdminItem[] = dbAdmins.map((a) => ({
-      id: a.id,
-      email: a.email,
-      name: a.name,
-      addedBy: a.addedBy,
-      createdAt: a.createdAt.toISOString(),
-      isSuper: a.isSuper,
-      isEnvSuperadmin: false,
-    }));
-
-    const envAdmins = process.env.ADMIN_EMAILS;
-    if (envAdmins && envAdmins.trim().length > 0) {
-      const envList = envAdmins
-        .split(',')
-        .map((e) => e.trim().toLowerCase())
-        .filter(Boolean);
-
-      for (const envEmail of envList) {
-        if (!list.some((a) => a.email === envEmail)) {
-          list.unshift({
-            id: `env-${envEmail}`,
-            email: envEmail,
-            name: 'Superadministrador (.env)',
-            addedBy: 'Variable de entorno',
-            createdAt: new Date().toISOString(),
-            isEnvSuperadmin: true,
-          });
-        }
-      }
-    }
-
+    const list = await fetchAdminsList();
     return { success: true, data: list };
   } catch (error) {
     return {
@@ -121,6 +74,7 @@ export async function addAdminAction(
 
     const existing = await prisma.appAdmin.findUnique({
       where: { email: validated.email },
+      select: { id: true },
     });
 
     if (existing) {
@@ -130,7 +84,6 @@ export async function addAdminAction(
       };
     }
 
-    // Solo un superadmin definido en ADMIN_EMAILS puede otorgar rango isSuper
     const canGrantSuper = Boolean(validated.isSuper && isEnvSuperAdminEmail(userEmail));
 
     const created = await prisma.appAdmin.create({
@@ -142,6 +95,7 @@ export async function addAdminAction(
       },
     });
 
+    updateTag(CACHE_TAGS.admins);
     revalidatePath('/admin');
     revalidatePath('/');
 
@@ -185,7 +139,10 @@ export async function removeAdminAction(
       };
     }
 
-    const target = await prisma.appAdmin.findUnique({ where: { id: safeId } });
+    const target = await prisma.appAdmin.findUnique({
+      where: { id: safeId },
+      select: { email: true, isSuper: true },
+    });
     if (!target) {
       return { success: false, error: 'Administrador no encontrado.' };
     }
@@ -206,6 +163,7 @@ export async function removeAdminAction(
 
     await prisma.appAdmin.delete({ where: { id: safeId } });
 
+    updateTag(CACHE_TAGS.admins);
     revalidatePath('/admin');
     revalidatePath('/');
 
@@ -237,7 +195,7 @@ export async function requestAdminAccessAction(
       return { success: false, error: 'Debes iniciar sesión con tu cuenta.' };
     }
 
-    const user = await currentUser();
+    const user = await getCachedCurrentUser();
     const userEmail = getVerifiedPrimaryEmail(user);
     if (!userEmail) {
       return {
@@ -277,6 +235,7 @@ export async function requestAdminAccessAction(
       },
     });
 
+    updateTag(CACHE_TAGS.adminRequests);
     revalidatePath('/admin');
 
     return {
@@ -345,25 +304,8 @@ export async function getPendingAdminRequestsAction(): Promise<
 > {
   try {
     await verifySuperAdminAuth();
-    const requests = await prisma.adminRequest.findMany({
-      where: { status: 'pending' },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    return {
-      success: true,
-      data: requests.map((r) => ({
-        id: r.id,
-        userId: r.userId,
-        userEmail: r.userEmail,
-        userName: r.userName,
-        reason: r.reason,
-        status: r.status,
-        reviewedBy: r.reviewedBy,
-        createdAt: r.createdAt.toISOString(),
-        updatedAt: r.updatedAt.toISOString(),
-      })),
-    };
+    const data = await fetchPendingAdminRequestsList();
+    return { success: true, data };
   } catch (error) {
     return {
       success: false,
@@ -385,6 +327,7 @@ export async function approveAdminRequestAction(
 
     const request = await prisma.adminRequest.findUnique({
       where: { id: safeRequestId },
+      select: { id: true, status: true, userEmail: true, userName: true },
     });
 
     if (!request) {
@@ -417,6 +360,8 @@ export async function approveAdminRequestAction(
       }),
     ]);
 
+    updateTag(CACHE_TAGS.admins);
+    updateTag(CACHE_TAGS.adminRequests);
     revalidatePath('/admin');
     revalidatePath('/');
 
@@ -448,6 +393,7 @@ export async function rejectAdminRequestAction(
 
     const request = await prisma.adminRequest.findUnique({
       where: { id: safeRequestId },
+      select: { id: true, status: true, userEmail: true },
     });
 
     if (!request) {
@@ -466,6 +412,7 @@ export async function rejectAdminRequestAction(
       },
     });
 
+    updateTag(CACHE_TAGS.adminRequests);
     revalidatePath('/admin');
 
     return {
@@ -493,11 +440,10 @@ export async function checkIsAdminAction(): Promise<{
   userEmail?: string;
 }> {
   try {
-    const user = await currentUser();
+    const user = await getCachedCurrentUser();
     const email = getVerifiedPrimaryEmail(user);
     if (!email) return { isAdmin: false, isSuper: false };
-    const isAdmin = await isUserAdmin(email);
-    const isSuper = isAdmin ? await isUserSuperAdmin(email) : false;
+    const { isAdmin, isSuper } = await getAdminRole(email);
     return { isAdmin, isSuper, userEmail: email };
   } catch {
     return { isAdmin: false, isSuper: false };

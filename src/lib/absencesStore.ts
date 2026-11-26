@@ -1,45 +1,55 @@
+import { unstable_cache } from 'next/cache';
 import { prisma } from './prisma';
+import { CACHE_TAGS } from './cacheTags';
 import {
   AbsenceRecord,
   CreateAbsenceInput,
   ModuleAbsenceStats,
   StudentAbsenceSummary,
 } from '@/types/absence';
-import { SUBJECT_MODULES } from '@/data/scheduleData';
 import { SubjectId } from '@/types/schedule';
-import { calculateModuleStatsFromRecords } from './absenceStats';
+import {
+  calculateModuleStatsFromGroups,
+  computeStudentSummariesFromRecords,
+  MODULE_LIMITS,
+} from './absenceStats';
 
-// Límite de faltas numérico exacto (12% del currículo) por módulo
-export const MODULE_LIMITS: Record<SubjectId, number> = {
-  'sub-multimedia': 23.76,
-  'sub-datos': 19.8,
-  'sub-interfaces': 19.8,
-  'sub-gestion': 19.8,
-  'sub-servicios': 7.92,
-  'sub-ipe': 8.16,
-  'sub-nube': 6.48,
-  'sub-digitalizacion': 4.08,
-  'sub-sostenibilidad': 4.08,
-};
+export { MODULE_LIMITS };
 
-export async function readAbsences(
-  userId?: string,
-  userEmail?: string
-): Promise<AbsenceRecord[]> {
-  try {
-    const normalizedEmail = userEmail?.trim().toLowerCase();
-    const where =
-      userId && normalizedEmail
-        ? { OR: [{ userId }, { userEmail: normalizedEmail }] }
-        : userId
-        ? { userId }
-        : normalizedEmail
-        ? { userEmail: normalizedEmail }
-        : undefined;
+function buildAbsenceUserWhere(userId?: string | null, userEmail?: string | null) {
+  const normalizedEmail = userEmail?.trim().toLowerCase();
+  if (userId && normalizedEmail) {
+    return { OR: [{ userId }, { userEmail: normalizedEmail }] };
+  }
+  if (userId) return { userId };
+  if (normalizedEmail) return { userEmail: normalizedEmail };
+  return undefined;
+}
+
+const ABSENCE_SELECT = {
+  id: true,
+  subjectId: true,
+  date: true,
+  hours: true,
+  justified: true,
+  notes: true,
+  createdAt: true,
+  userId: true,
+  userName: true,
+  userEmail: true,
+} as const;
+
+const readAbsencesCached = unstable_cache(
+  async (userIdKey: string, userEmailKey: string): Promise<AbsenceRecord[]> => {
+    const where = buildAbsenceUserWhere(
+      userIdKey || undefined,
+      userEmailKey || undefined
+    );
 
     const absences = await prisma.absence.findMany({
       where,
       orderBy: { date: 'desc' },
+      select: ABSENCE_SELECT,
     });
 
     return absences.map((a) => ({
@@ -54,6 +64,20 @@ export async function readAbsences(
       createdByName: a.userName ?? undefined,
       createdByEmail: a.userEmail ?? undefined,
     }));
+  },
+  ['absences-list-v1'],
+  {
+    revalidate: 300,
+    tags: [CACHE_TAGS.absences],
+  }
+);
+
+export async function readAbsences(
+  userId?: string,
+  userEmail?: string
+): Promise<AbsenceRecord[]> {
+  try {
+    return await readAbsencesCached(userId ?? '', userEmail?.trim().toLowerCase() ?? '');
   } catch (error) {
     console.error('Error querying absences from database:', error);
     return [];
@@ -77,6 +101,7 @@ export async function createAbsence(
       userName,
       userEmail,
     },
+    select: ABSENCE_SELECT,
   });
 
   return {
@@ -105,74 +130,61 @@ export async function deleteAbsenceById(id: string): Promise<boolean> {
   }
 }
 
+const calculateAbsenceStatsCached = unstable_cache(
+  async (
+    userIdKey: string,
+    allUsers: boolean,
+    userEmailKey: string
+  ): Promise<ModuleAbsenceStats[]> => {
+    const where = allUsers
+      ? undefined
+      : buildAbsenceUserWhere(userIdKey || undefined, userEmailKey || undefined);
+
+    const groups = await prisma.absence.groupBy({
+      by: ['subjectId', 'justified'],
+      where,
+      _sum: { hours: true },
+    });
+
+    return calculateModuleStatsFromGroups(groups);
+  },
+  ['absences-stats-v1'],
+  {
+    revalidate: 300,
+    tags: [CACHE_TAGS.absences],
+  }
+);
+
+/**
+ * Agrega en SQL (groupBy) + caché compartida en memoria, invalidada al instante con updateTag.
+ */
 export async function calculateAbsenceStats(
   userId?: string | null,
   allUsers = false,
   userEmail?: string | null
 ): Promise<ModuleAbsenceStats[]> {
-  const records = allUsers
-    ? await readAbsences()
-    : userId || userEmail
-    ? await readAbsences(userId ?? undefined, userEmail ?? undefined)
-    : [];
+  if (!allUsers && !userId && !userEmail) {
+    return calculateModuleStatsFromGroups([]);
+  }
 
-  return calculateModuleStatsFromRecords(records);
+  try {
+    return await calculateAbsenceStatsCached(
+      userId ?? '',
+      allUsers,
+      userEmail?.trim().toLowerCase() ?? ''
+    );
+  } catch (error) {
+    console.error('Error grouping absence stats:', error);
+    return calculateModuleStatsFromGroups([]);
+  }
 }
 
-/**
- * Agrupa las faltas por cada alumno individual y calcula de manera independiente
- * sus estadísticas individuales frente al límite del 12%.
- */
 export async function getStudentSummaries(): Promise<StudentAbsenceSummary[]> {
   try {
     const allRecords = await readAbsences();
-    const studentMap = new Map<string, AbsenceRecord[]>();
-
-    for (const record of allRecords) {
-      const studentKey = record.createdBy || record.createdByEmail || 'anonimo';
-      if (!studentMap.has(studentKey)) {
-        studentMap.set(studentKey, []);
-      }
-      studentMap.get(studentKey)!.push(record);
-    }
-
-    const summaries: StudentAbsenceSummary[] = [];
-
-    for (const [key, studentRecords] of studentMap.entries()) {
-      const first = studentRecords[0];
-      const stats = calculateModuleStatsFromRecords(studentRecords);
-      const totalHours = Number(
-        studentRecords.reduce((sum, r) => sum + r.hours, 0).toFixed(2)
-      );
-      const justifiedHours = Number(
-        studentRecords
-          .filter((r) => r.justified)
-          .reduce((sum, r) => sum + r.hours, 0)
-          .toFixed(2)
-      );
-      const unjustifiedHours = Number((totalHours - justifiedHours).toFixed(2));
-      const riskCount = stats.filter((s) => s.status === 'danger').length;
-      const alertCount = stats.filter((s) => s.status === 'warning').length;
-
-      summaries.push({
-        userId: first.createdBy || key,
-        userName: first.createdByName || 'Estudiante',
-        userEmail: first.createdByEmail || '',
-        totalHours,
-        justifiedHours,
-        unjustifiedHours,
-        riskCount,
-        alertCount,
-        totalRecords: studentRecords.length,
-        stats,
-      });
-    }
-
-    // Ordenar de mayor a menor número de faltas para priorizar alertas
-    return summaries.sort((a, b) => b.totalHours - a.totalHours);
+    return computeStudentSummariesFromRecords(allRecords);
   } catch (error) {
     console.error('Error computing student summaries:', error);
     return [];
   }
 }
-

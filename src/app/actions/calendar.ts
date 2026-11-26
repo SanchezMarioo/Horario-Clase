@@ -1,11 +1,17 @@
 'use server';
 
 import { z } from 'zod';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, updateTag } from 'next/cache';
+import { CACHE_TAGS } from '@/lib/cacheTags';
 import { prisma } from '@/lib/prisma';
-import { AcademicEvent, CalendarEventType, EventPriority } from '@/types/calendar';
-import { SubjectId } from '@/types/schedule';
+import { AcademicEvent } from '@/types/calendar';
 import { verifyAdminAuth } from '@/lib/adminAuth';
+import {
+  fetchPublicEvents,
+  getLocalTodayIso,
+  mapPublicEvent,
+  PUBLIC_EVENT_SELECT,
+} from '@/lib/calendarStore';
 import {
   calendarDateSchema,
   cuidOrIdSchema,
@@ -63,48 +69,13 @@ export type CalendarActionResponse<T> = {
   error?: string;
 };
 
-function mapPublicEvent(e: {
-  id: string;
-  title: string;
-  type: string;
-  subjectId: string;
-  date: string;
-  time: string | null;
-  description: string | null;
-  priority: string;
-  completed: boolean;
-  isOfficial: boolean;
-  authorName: string | null;
-  createdAt: Date;
-  updatedAt: Date;
-}): AcademicEvent {
-  return {
-    id: e.id,
-    title: e.title,
-    type: e.type as CalendarEventType,
-    subjectId: e.subjectId as SubjectId | 'general',
-    date: e.date,
-    time: e.time ?? undefined,
-    description: e.description ?? undefined,
-    priority: e.priority as EventPriority,
-    completed: e.completed,
-    isOfficial: e.isOfficial,
-    authorName: e.authorName ?? undefined,
-    createdAt: e.createdAt.toISOString(),
-    updatedAt: e.updatedAt.toISOString(),
-  };
-}
-
 /**
- * Obtener todos los eventos académicos (solo lectura pública, sin exponer PII de autores)
+ * Obtener todos los eventos académicos (solo lectura pública, sin exponer PII)
  */
 export async function getEventsAction(): Promise<CalendarActionResponse<AcademicEvent[]>> {
   try {
-    const events = await prisma.academicEvent.findMany({
-      orderBy: [{ date: 'asc' }, { time: 'asc' }],
-    });
-
-    return { success: true, data: events.map(mapPublicEvent) };
+    const data = await fetchPublicEvents();
+    return { success: true, data };
   } catch (error) {
     console.error('Error fetching calendar events:', error);
     return { success: false, error: 'Error al consultar el calendario' };
@@ -112,23 +83,21 @@ export async function getEventsAction(): Promise<CalendarActionResponse<Academic
 }
 
 /**
- * Obtener los próximos eventos pendientes ordenados por fecha (límite acotado)
+ * Obtener los próximos eventos pendientes ordenados por fecha (límite acotado + índice)
  */
 export async function getUpcomingEventsAction(
   limit = 5
 ): Promise<CalendarActionResponse<AcademicEvent[]>> {
   try {
     const safeLimit = upcomingLimitSchema.parse(limit);
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-      now.getDate()
-    ).padStart(2, '0')}`;
+    const today = getLocalTodayIso();
 
     const events = await prisma.academicEvent.findMany({
       where: {
         date: { gte: today },
         completed: false,
       },
+      select: PUBLIC_EVENT_SELECT,
       orderBy: [{ date: 'asc' }, { time: 'asc' }],
       take: safeLimit,
     });
@@ -165,8 +134,10 @@ export async function createEventAction(
         authorName: userName,
         authorEmail: userEmail,
       },
+      select: PUBLIC_EVENT_SELECT,
     });
 
+    updateTag(CACHE_TAGS.calendar);
     revalidatePath('/');
     revalidatePath('/admin');
 
@@ -193,13 +164,17 @@ export async function deleteEventAction(id: string): Promise<CalendarActionRespo
     await verifyAdminAuth();
     const safeId = cuidOrIdSchema.parse(id);
 
-    const event = await prisma.academicEvent.findUnique({ where: { id: safeId } });
+    const event = await prisma.academicEvent.findUnique({
+      where: { id: safeId },
+      select: { id: true },
+    });
     if (!event) {
       return { success: false, error: 'Evento no encontrado' };
     }
 
     await prisma.academicEvent.delete({ where: { id: safeId } });
 
+    updateTag(CACHE_TAGS.calendar);
     revalidatePath('/');
     revalidatePath('/admin');
 
@@ -225,7 +200,10 @@ export async function toggleEventCompleteAction(
     await verifyAdminAuth();
     const safeId = cuidOrIdSchema.parse(id);
 
-    const event = await prisma.academicEvent.findUnique({ where: { id: safeId } });
+    const event = await prisma.academicEvent.findUnique({
+      where: { id: safeId },
+      select: { completed: true },
+    });
     if (!event) {
       return { success: false, error: 'Evento no encontrado' };
     }
@@ -233,8 +211,10 @@ export async function toggleEventCompleteAction(
     const updated = await prisma.academicEvent.update({
       where: { id: safeId },
       data: { completed: !event.completed },
+      select: { completed: true },
     });
 
+    updateTag(CACHE_TAGS.calendar);
     revalidatePath('/');
     revalidatePath('/admin');
 
@@ -262,6 +242,7 @@ export async function updateEventAction(
 
     const existing = await prisma.academicEvent.findUnique({
       where: { id: validated.id },
+      select: { isOfficial: true, completed: true },
     });
 
     if (!existing) {
@@ -283,8 +264,10 @@ export async function updateEventAction(
         completed:
           validated.completed !== undefined ? Boolean(validated.completed) : existing.completed,
       },
+      select: PUBLIC_EVENT_SELECT,
     });
 
+    updateTag(CACHE_TAGS.calendar);
     revalidatePath('/');
     revalidatePath('/admin');
 
@@ -299,6 +282,56 @@ export async function updateEventAction(
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Error al actualizar el evento',
+    };
+  }
+}
+
+const moveEventDateSchema = z.object({
+  id: cuidOrIdSchema,
+  date: calendarDateSchema,
+});
+
+/**
+ * Mover un evento a otra fecha (arrastrar y soltar en el calendario, solo Administradores)
+ */
+export async function moveEventDateAction(
+  id: string,
+  date: string
+): Promise<CalendarActionResponse<AcademicEvent>> {
+  try {
+    await verifyAdminAuth();
+    const validated = moveEventDateSchema.parse({ id, date });
+
+    const existing = await prisma.academicEvent.findUnique({
+      where: { id: validated.id },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      return { success: false, error: 'Evento no encontrado' };
+    }
+
+    const updated = await prisma.academicEvent.update({
+      where: { id: validated.id },
+      data: { date: validated.date },
+      select: PUBLIC_EVENT_SELECT,
+    });
+
+    updateTag(CACHE_TAGS.calendar);
+    revalidatePath('/');
+    revalidatePath('/admin');
+
+    return {
+      success: true,
+      data: mapPublicEvent(updated),
+    };
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return { success: false, error: error.issues[0]?.message || 'Fecha inválida' };
+    }
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Error al mover el evento',
     };
   }
 }

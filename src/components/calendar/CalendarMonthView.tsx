@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { AcademicEvent, CalendarEventType } from '@/types/calendar';
 import { SUBJECT_MAP } from '@/data/scheduleData';
 import {
@@ -17,7 +17,11 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import AddEventModal from './AddEventModal';
-import { deleteEventAction, toggleEventCompleteAction } from '@/app/actions/calendar';
+import {
+  deleteEventAction,
+  moveEventDateAction,
+  toggleEventCompleteAction,
+} from '@/app/actions/calendar';
 import { toast } from 'sonner';
 
 interface CalendarMonthViewProps {
@@ -152,6 +156,13 @@ export default function CalendarMonthView({
   const [filterType, setFilterType] = useState<'all' | CalendarEventType>('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<AcademicEvent | null>(null);
+  const [draggedEvent, setDraggedEvent] = useState<AcademicEvent | null>(null);
+  const [dragOverDateStr, setDragOverDateStr] = useState<string | null>(null);
+  const [localEvents, setLocalEvents] = useState<AcademicEvent[]>(events);
+
+  useEffect(() => {
+    setLocalEvents(events);
+  }, [events]);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -211,13 +222,13 @@ export default function CalendarMonthView({
 
   const eventsByDate = useMemo(() => {
     const map: Record<string, AcademicEvent[]> = {};
-    for (const ev of events) {
+    for (const ev of localEvents) {
       if (filterType !== 'all' && ev.type !== filterType) continue;
       if (!map[ev.date]) map[ev.date] = [];
       map[ev.date].push(ev);
     }
     return map;
-  }, [events, filterType]);
+  }, [localEvents, filterType]);
 
   const selectedDayEvents = useMemo(
     () => eventsByDate[selectedDateStr] || [],
@@ -227,22 +238,22 @@ export default function CalendarMonthView({
   // Resumen del mes visible y próximos eventos para cuando el día seleccionado está libre
   const monthSummary = useMemo(() => {
     const prefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
-    const inMonth = events.filter((e) => e.date.startsWith(prefix));
+    const inMonth = localEvents.filter((e) => e.date.startsWith(prefix));
     return {
       total: inMonth.length,
       exams: inMonth.filter((e) => e.type === 'exam').length,
       assignments: inMonth.filter((e) => e.type === 'assignment').length,
       projects: inMonth.filter((e) => e.type === 'project').length,
     };
-  }, [events, year, month]);
+  }, [localEvents, year, month]);
 
   const upcomingList = useMemo(() => {
-    return events
+    return localEvents
       .filter((e) => e.date >= todayStr && !e.completed)
       .filter((e) => filterType === 'all' || e.type === filterType)
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(0, 5);
-  }, [events, todayStr, filterType]);
+  }, [localEvents, todayStr, filterType]);
 
   const handleDelete = (id: string, title: string) => {
     toast(`¿Eliminar "${title}"?`, {
@@ -250,8 +261,11 @@ export default function CalendarMonthView({
       action: {
         label: 'Eliminar',
         onClick: async () => {
+          const previous = localEvents;
+          setLocalEvents((prev) => prev.filter((e) => e.id !== id));
           const res = await deleteEventAction(id);
           if (!res.success) {
+            setLocalEvents(previous);
             toast.error('Error al eliminar', { description: res.error });
             return;
           }
@@ -264,12 +278,62 @@ export default function CalendarMonthView({
   };
 
   const handleToggle = async (id: string) => {
+    const previous = localEvents;
+    setLocalEvents((prev) =>
+      prev.map((e) => (e.id === id ? { ...e, completed: !e.completed } : e))
+    );
     const res = await toggleEventCompleteAction(id);
     if (!res.success) {
+      setLocalEvents(previous);
       toast.error('Error al actualizar estado', { description: res.error });
       return;
     }
     toast.success(res.data ? 'Marcado como completado' : 'Marcado como pendiente');
+    if (onRefresh) onRefresh();
+  };
+
+  const handleMoveEvent = async (ev: AcademicEvent, targetDateStr: string) => {
+    if (ev.date === targetDateStr) return;
+    const previousDate = ev.date;
+
+    // Actualización optimista inmediata (0 ms de espera visual y sin skeletons)
+    setLocalEvents((prev) =>
+      prev.map((item) => (item.id === ev.id ? { ...item, date: targetDateStr } : item))
+    );
+    setSelectedDateStr(targetDateStr);
+
+    const res = await moveEventDateAction(ev.id, targetDateStr);
+    if (!res.success) {
+      setLocalEvents((prev) =>
+        prev.map((item) => (item.id === ev.id ? { ...item, date: previousDate } : item))
+      );
+      setSelectedDateStr(previousDate);
+      toast.error('No se pudo mover el evento', { description: res.error });
+      return;
+    }
+
+    toast.success(`"${ev.title}" movido al ${targetDateStr}`, {
+      action: {
+        label: 'Deshacer',
+        onClick: async () => {
+          setLocalEvents((prev) =>
+            prev.map((item) => (item.id === ev.id ? { ...item, date: previousDate } : item))
+          );
+          setSelectedDateStr(previousDate);
+          const undoRes = await moveEventDateAction(ev.id, previousDate);
+          if (undoRes.success) {
+            toast.info('Movimiento deshecho');
+            if (onRefresh) onRefresh();
+          } else {
+            setLocalEvents((prev) =>
+              prev.map((item) => (item.id === ev.id ? { ...item, date: targetDateStr } : item))
+            );
+            setSelectedDateStr(targetDateStr);
+          }
+        },
+      },
+    });
+
     if (onRefresh) onRefresh();
   };
 
@@ -374,29 +438,59 @@ export default function CalendarMonthView({
               const dayEvents = eventsByDate[cell.dateStr] || [];
               const isSelected = cell.dateStr === selectedDateStr;
               const isToday = cell.dateStr === todayStr;
+              const isDragOver = dragOverDateStr === cell.dateStr && draggedEvent?.date !== cell.dateStr;
               const isFilteredDim = filterType !== 'all' && dayEvents.length === 0 && cell.isCurrentMonth;
 
               return (
                 <button
                   key={cell.key}
                   type="button"
-                  onClick={() => setSelectedDateStr(cell.dateStr)}
-                  onDoubleClick={() => {
+                  onClick={() => {
                     setSelectedDateStr(cell.dateStr);
                     setEditingEvent(null);
                     setIsModalOpen(true);
                   }}
-                  title="Clic para ver detalle · Doble clic para añadir"
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setSelectedDateStr(cell.dateStr);
+                  }}
+                  onDragOver={(e) => {
+                    if (!isAdmin || !draggedEvent) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    if (dragOverDateStr !== cell.dateStr) {
+                      setDragOverDateStr(cell.dateStr);
+                    }
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverDateStr === cell.dateStr) {
+                      setDragOverDateStr(null);
+                    }
+                  }}
+                  onDrop={async (e) => {
+                    e.preventDefault();
+                    setDragOverDateStr(null);
+                    if (!isAdmin || !draggedEvent) {
+                      setDraggedEvent(null);
+                      return;
+                    }
+                    const moving = draggedEvent;
+                    setDraggedEvent(null);
+                    await handleMoveEvent(moving, cell.dateStr);
+                  }}
+                  title="Clic izquierdo para añadir · Clic derecho para seleccionar · Arrastra un evento para moverlo"
                   className={`
                     min-h-[78px] sm:min-h-[90px] p-2 rounded-[3px] border text-left transition-all duration-150 cursor-pointer flex flex-col justify-between gap-1.5 select-none
                     ${
-                      isSelected
+                      isDragOver
+                        ? 'bg-[var(--sig-active-bg)] border-dashed border-[var(--sig-active)] ring-1 ring-inset ring-[var(--sig-active)] scale-[1.01]'
+                        : isSelected
                         ? 'bg-[var(--sig-active-bg)] border-[var(--sig-active)] ring-1 ring-inset ring-[var(--sig-active)]'
                         : cell.isCurrentMonth
                         ? 'bg-[var(--bg-elevated)] border-[var(--rule-hairline)] hover:border-[var(--rule-strong)] hover:bg-[var(--bg-hover)]'
                         : 'bg-[var(--bg-inset)] border-transparent opacity-35 hover:opacity-60'
                     }
-                    ${isFilteredDim && !isSelected ? 'opacity-45' : ''}
+                    ${isFilteredDim && !isSelected && !isDragOver ? 'opacity-45' : ''}
                   `}
                 >
                   <div className="flex items-center justify-between gap-1 w-full">
@@ -436,8 +530,30 @@ export default function CalendarMonthView({
                         return (
                           <div
                             key={ev.id}
+                            draggable={isAdmin}
+                            onDragStart={(e) => {
+                              if (!isAdmin) return;
+                              e.stopPropagation();
+                              setDraggedEvent(ev);
+                              e.dataTransfer.effectAllowed = 'move';
+                              e.dataTransfer.setData('text/plain', ev.id);
+                            }}
+                            onDragEnd={() => {
+                              setDraggedEvent(null);
+                              setDragOverDateStr(null);
+                            }}
+                            onClick={(e) => {
+                              // Evitar abrir el modal si el usuario solo está haciendo clic/arrastrando una ficha
+                              if (isAdmin) {
+                                e.stopPropagation();
+                                setSelectedDateStr(cell.dateStr);
+                              }
+                            }}
+                            title={isAdmin ? `${ev.title} (arrastra a otro día para mover)` : ev.title}
                             className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded-[2px] border text-[10px] font-mono-tabular leading-tight ${meta.badge} ${
                               ev.completed ? 'opacity-50 line-through' : ''
+                            } ${isAdmin ? 'cursor-grab active:cursor-grabbing' : ''} ${
+                              draggedEvent?.id === ev.id ? 'opacity-40' : ''
                             }`}
                           >
                             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${meta.dot}`} />
@@ -524,8 +640,21 @@ export default function CalendarMonthView({
                   return (
                     <div
                       key={ev.id}
+                      draggable={isAdmin}
+                      onDragStart={(e) => {
+                        if (!isAdmin) return;
+                        setDraggedEvent(ev);
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', ev.id);
+                      }}
+                      onDragEnd={() => {
+                        setDraggedEvent(null);
+                        setDragOverDateStr(null);
+                      }}
                       className={`p-3 rounded-[3px] bg-[var(--bg-elevated)] border border-[var(--rule-hairline)] flex flex-col gap-2 transition-colors ${
                         ev.completed ? 'opacity-55' : ''
+                      } ${isAdmin ? 'cursor-grab active:cursor-grabbing' : ''} ${
+                        draggedEvent?.id === ev.id ? 'opacity-45' : ''
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
