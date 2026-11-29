@@ -34,7 +34,7 @@ import CalendarMonthView from '@/components/calendar/CalendarMonthView';
 import AddAdminForm from './admins/AddAdminForm';
 import AdminListTable from './admins/AdminListTable';
 import AdminPendingRequests from './admins/AdminPendingRequests';
-import { Users, User, ArrowLeft, ShieldAlert, CheckCircle2, Clock } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 
 interface AdminDashboardProps {
   initialRecords: AbsenceRecord[];
@@ -118,7 +118,6 @@ export default function AdminDashboard({
     }
   };
 
-  // Lista de alumnos únicos
   const distinctStudents = React.useMemo(() => {
     const map = new Map<string, { userId: string; userName: string; userEmail: string }>();
     for (const s of summaries) {
@@ -137,7 +136,6 @@ export default function AdminDashboard({
     return Array.from(map.values());
   }, [summaries, records]);
 
-  // Handlers para Faltas
   const handleAddAbsence = async (data: {
     subjectId: SubjectId;
     date: string;
@@ -164,7 +162,7 @@ export default function AdminDashboard({
 
         const modName =
           SUBJECT_MODULES.find((m) => m.id === data.subjectId)?.name || 'Módulo';
-        toast.success('¡Falta registrada con éxito!', {
+        toast.success('Falta registrada', {
           description: `${data.hours}h en ${modName} para ${res.data.createdByName || 'el alumno'}.`,
         });
         resolve(true);
@@ -177,7 +175,6 @@ export default function AdminDashboard({
 
     setDeletingIds((prev) => new Set(prev).add(id));
 
-    // Optimistic update: eliminar instantáneamente
     const previousRecords = records;
     const updated = records.filter((r) => r.id !== id);
     setRecords(updated);
@@ -211,7 +208,6 @@ export default function AdminDashboard({
     }
   };
 
-  // Handlers para Administradores
   const handleAddAdmin = async (email: string, name?: string): Promise<boolean> => {
     return new Promise((resolve) => {
       startTransition(async () => {
@@ -226,7 +222,7 @@ export default function AdminDashboard({
         }
 
         setAdmins([res.data, ...admins]);
-        toast.success(res.message || 'Administrador registrado con éxito');
+        toast.success(res.message || 'Administrador registrado');
         resolve(true);
       });
     });
@@ -246,7 +242,7 @@ export default function AdminDashboard({
               return;
             }
             setAdmins(admins.filter((a) => a.id !== adm.id));
-            toast.success(res.message || 'Permisos revocados con éxito', { id: 'revoke-confirm-toast' });
+            toast.success(res.message || 'Permisos revocados', { id: 'revoke-confirm-toast' });
           });
         },
       },
@@ -276,7 +272,7 @@ export default function AdminDashboard({
         return;
       }
 
-      toast.success(`¡${targetEmail} ahora es Administrador!`, {
+      toast.success(`${targetEmail} ahora es administrador`, {
         id: 'admin-req-toast',
         duration: 2500,
       });
@@ -306,7 +302,6 @@ export default function AdminDashboard({
     }
   };
 
-  // Registros y estadísticas según el alumno seleccionado
   const isAllStudents = selectedStudentKey === 'all';
 
   const selectedStudentSummary = summaries.find(
@@ -324,7 +319,6 @@ export default function AdminDashboard({
           Boolean(selectedEmailLower && r.createdByEmail?.trim().toLowerCase() === selectedEmailLower)
       );
 
-  // Estadísticas individuales calculadas sobre los registros activos del alumno
   const activeStats = isAllStudents
     ? stats
     : calculateModuleStatsFromRecords(activeRecords);
@@ -351,7 +345,7 @@ export default function AdminDashboard({
     : activeStats.filter((s) => s.status === 'warning').length;
 
   return (
-    <div className="w-full max-w-[1480px] flex flex-col gap-4">
+    <div className="w-full max-w-[1440px] flex flex-col gap-5">
       <AdminHeader userEmail={userEmail} isSuperAdmin={isSuperAdmin} />
 
       <AdminTabs
@@ -364,33 +358,28 @@ export default function AdminDashboard({
 
       {activeSection === 'faltas' && (
         <>
-          {/* Selector de Ámbito / Alumno */}
-          <div className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] px-4 py-3.5 rounded-[4px] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-[3px] bg-[var(--sig-active-bg)] border border-[rgba(52,211,153,0.35)] text-[var(--sig-active)]">
-                {isAllStudents ? <Users size={18} /> : <User size={18} />}
-              </div>
-              <div>
-                <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)] block">
-                  Seguimiento de Asistencia · 12% Individual
-                </span>
-                <span className="font-display text-sm font-bold text-[var(--ink-primary)]">
-                  {isAllStudents
-                    ? 'Resumen General del Grupo DM2A'
-                    : `Expediente de ${selectedStudentSummary?.userName || 'Alumno'}`}
-                </span>
-              </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-[var(--ink-primary)] m-0">
+                {isAllStudents
+                  ? 'Resumen general de DM2A'
+                  : `Expediente de ${selectedStudentSummary?.userName || 'Alumno'}`}
+              </h2>
+              <p className="text-xs text-[var(--ink-muted)] mt-0.5 m-0">
+                Seguimiento individual de faltas sobre el límite del 12%.
+              </p>
             </div>
 
             <div className="flex items-center gap-2">
               <select
+                aria-label="Seleccionar alumno"
                 value={selectedStudentKey}
                 onChange={(e) => setSelectedStudentKey(e.target.value)}
-                className="bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)] cursor-pointer"
+                className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] rounded-[2px] px-3 py-2 text-xs text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)] cursor-pointer"
               >
-                <option value="all">Todos los alumnos (Visión Global)</option>
+                <option value="all">Todos los alumnos</option>
                 {adminUserId && (
-                  <option value={adminUserId}>Mis Faltas Personales</option>
+                  <option value={adminUserId}>Mis faltas personales</option>
                 )}
                 {distinctStudents
                   .filter((s) => s.userId !== adminUserId)
@@ -409,7 +398,7 @@ export default function AdminDashboard({
                 <button
                   type="button"
                   onClick={() => setSelectedStudentKey('all')}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[3px] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--rule-medium)] text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[2px] bg-[var(--bg-panel)] hover:bg-[var(--bg-elevated)] border border-[var(--rule-medium)] text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
                 >
                   <ArrowLeft size={14} /> Volver a todos
                 </button>
@@ -427,58 +416,60 @@ export default function AdminDashboard({
           {!isAllStudents ? (
             <ModuleLimitsGrid stats={activeStats} />
           ) : (
-            <div className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] p-4 sm:p-5 rounded-[4px]">
-              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-secondary)] mb-3 flex items-center gap-2">
-                <Users size={15} className="text-[var(--sig-active)]" />
-                Alumnos con Faltas Registradas ({summaries.length})
+            <div className="flex flex-col gap-2">
+              <h3 className="text-sm font-bold text-[var(--ink-primary)] m-0">
+                Alumnos con faltas registradas ({summaries.length})
               </h3>
-              {summaries.length === 0 ? (
-                <div className="py-8 text-center text-[var(--ink-muted)] text-xs flex flex-col items-center gap-2">
-                  <CheckCircle2 size={28} className="text-[var(--sig-active)]" />
-                  <span>No hay faltas registradas en la clase.</span>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                  {summaries.map((s) => (
-                    <div
-                      key={s.userId}
-                      onClick={() => setSelectedStudentKey(s.userId)}
-                      className="p-3.5 rounded-[3px] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--rule-hairline)] hover:border-[var(--sig-active)] transition-colors cursor-pointer flex flex-col justify-between gap-2.5 group"
-                    >
-                      <div className="flex justify-between items-start gap-2">
-                        <div>
-                          <span className="text-xs font-bold text-[var(--ink-primary)] group-hover:text-[var(--sig-active)] transition-colors block">
-                            {s.userName}
-                          </span>
-                          <span className="font-mono-tabular text-[11px] text-[var(--ink-muted)] truncate block max-w-[200px]">
-                            {s.userEmail || 'Sin email'}
-                          </span>
-                        </div>
-                        <span className="font-mono-tabular text-xs font-bold px-2 py-0.5 rounded-[2px] bg-[var(--sig-active-bg)] text-[var(--sig-active)] border border-[rgba(52,211,153,0.35)] whitespace-nowrap">
-                          {s.totalHours}h
-                        </span>
-                      </div>
 
-                      <div className="flex items-center justify-between text-[11px] pt-2 border-t border-[var(--rule-hairline)]">
-                        <span className="font-mono-tabular text-[var(--ink-secondary)]">
-                          {s.totalRecords} {s.totalRecords === 1 ? 'registro' : 'registros'}
-                        </span>
-                        {s.riskCount > 0 ? (
-                          <span className="font-mono-tabular text-[var(--sig-danger)] font-semibold flex items-center gap-1">
-                            <ShieldAlert size={12} /> {s.riskCount} en riesgo
-                          </span>
-                        ) : s.alertCount > 0 ? (
-                          <span className="font-mono-tabular text-[var(--sig-warn)] font-semibold flex items-center gap-1">
-                            <ShieldAlert size={12} /> {s.alertCount} en aviso
-                          </span>
-                        ) : (
-                          <span className="font-mono-tabular text-[var(--sig-ok)] font-medium flex items-center gap-1">
-                            <CheckCircle2 size={12} /> Correcto
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  ))}
+              {summaries.length === 0 ? (
+                <p className="py-3 border-y border-[var(--rule-hairline)] text-xs text-[var(--ink-muted)] m-0">
+                  No hay faltas registradas en la clase.
+                </p>
+              ) : (
+                <div className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] rounded-[2px] overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-[var(--bg-inset)] border-b border-[var(--rule-medium)] font-mono-tabular text-xs text-[var(--ink-muted)]">
+                        <th className="py-2.5 px-4 font-semibold">Alumno</th>
+                        <th className="py-2.5 px-4 font-semibold">Registros</th>
+                        <th className="py-2.5 px-4 font-semibold">Total</th>
+                        <th className="py-2.5 px-4 text-right font-semibold">Estado 12%</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--rule-hairline)]">
+                      {summaries.map((s) => (
+                        <tr
+                          key={s.userId}
+                          onClick={() => setSelectedStudentKey(s.userId)}
+                          className="hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+                        >
+                          <td className="py-2.5 px-4">
+                            <span className="font-semibold text-[var(--ink-primary)] block">
+                              {s.userName}
+                            </span>
+                            <span className="font-mono-tabular text-[11px] text-[var(--ink-muted)]">
+                              {s.userEmail || 'Sin email'}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-4 font-mono-tabular text-[var(--ink-secondary)]">
+                            {s.totalRecords}
+                          </td>
+                          <td className="py-2.5 px-4 font-mono-tabular font-bold text-[var(--ink-primary)]">
+                            {s.totalHours}h
+                          </td>
+                          <td className="py-2.5 px-4 text-right font-mono-tabular font-bold">
+                            {s.riskCount > 0 ? (
+                              <span className="text-[var(--sig-danger)]">{s.riskCount} en riesgo</span>
+                            ) : s.alertCount > 0 ? (
+                              <span className="text-[var(--sig-warn)]">{s.alertCount} en aviso</span>
+                            ) : (
+                              <span className="text-[var(--sig-ok)]">Margen cómodo</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </div>
@@ -514,7 +505,6 @@ export default function AdminDashboard({
         </>
       )}
 
-      {/* Pestaña: Gestión del Calendario */}
       {activeSection === 'calendario' && (
         <CalendarMonthView
           events={events}
@@ -523,9 +513,8 @@ export default function AdminDashboard({
         />
       )}
 
-      {/* Pestaña: Administradores */}
       {activeSection === 'admins' && (
-        <section className="flex flex-col gap-6">
+        <section className="flex flex-col gap-5">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {isSuperAdmin && (
               <AddAdminForm onAddAdmin={handleAddAdmin} isPending={isPending} />

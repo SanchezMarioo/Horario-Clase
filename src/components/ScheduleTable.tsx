@@ -1,4 +1,6 @@
-import React, { memo } from 'react';
+'use client';
+
+import React, { memo, useEffect, useState } from 'react';
 import { TimeSlot, SubjectId } from '@/types/schedule';
 import { ModuleAbsenceStats } from '@/types/absence';
 import { SUBJECT_MAP } from '@/data/scheduleData';
@@ -10,17 +12,31 @@ interface ScheduleTableProps {
   absenceStats?: Record<SubjectId, ModuleAbsenceStats>;
 }
 
+type DayKey = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday';
+
 const DAYS: {
-  key: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday';
+  key: DayKey;
   label: string;
+  shortLabel: string;
   dayIndex: number;
 }[] = [
-  { key: 'monday', label: 'Lunes', dayIndex: 1 },
-  { key: 'tuesday', label: 'Martes', dayIndex: 2 },
-  { key: 'wednesday', label: 'Miércoles', dayIndex: 3 },
-  { key: 'thursday', label: 'Jueves', dayIndex: 4 },
-  { key: 'friday', label: 'Viernes', dayIndex: 5 },
+  { key: 'monday', label: 'Lunes', shortLabel: 'Lun', dayIndex: 1 },
+  { key: 'tuesday', label: 'Martes', shortLabel: 'Mar', dayIndex: 2 },
+  { key: 'wednesday', label: 'Miércoles', shortLabel: 'Mié', dayIndex: 3 },
+  { key: 'thursday', label: 'Jueves', shortLabel: 'Jue', dayIndex: 4 },
+  { key: 'friday', label: 'Viernes', shortLabel: 'Vie', dayIndex: 5 },
 ];
+
+function parseMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
+
+function isTimeInSlot(timeRange: string, nowMinutes: number): boolean {
+  const parts = timeRange.split('–').map((s) => s.trim());
+  if (parts.length !== 2) return false;
+  return nowMinutes >= parseMinutes(parts[0]) && nowMinutes < parseMinutes(parts[1]);
+}
 
 function ScheduleTableComponent({
   slots,
@@ -28,34 +44,94 @@ function ScheduleTableComponent({
   onSelectCategory,
   absenceStats,
 }: ScheduleTableProps) {
-  const todayDayIndex = new Date().getDay();
+  const [nowMeta, setNowMeta] = useState<{ dayIndex: number; minutes: number } | null>(null);
+  const [mobileDay, setMobileDay] = useState<DayKey>('monday');
+
+  useEffect(() => {
+    const syncNow = () => {
+      const d = new Date();
+      const idx = d.getDay();
+      setNowMeta({
+        dayIndex: idx,
+        minutes: d.getHours() * 60 + d.getMinutes(),
+      });
+      const match = DAYS.find((day) => day.dayIndex === idx);
+      if (match) setMobileDay(match.key);
+    };
+    syncNow();
+    const id = window.setInterval(syncNow, 60000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const hasFilter = activeFilter !== 'all';
 
   return (
-    <div className="w-full bg-[var(--bg-panel)] border border-[var(--rule-medium)] rounded-[4px] overflow-hidden">
+    <div className="w-full bg-[var(--bg-panel)] border border-[var(--rule-medium)] rounded-[2px] overflow-hidden">
+      <div
+        role="tablist"
+        aria-label="Día de la semana en móvil"
+        className="md:hidden grid grid-cols-5 bg-[var(--bg-inset)] border-b border-[var(--rule-medium)] divide-x divide-[var(--rule-hairline)]"
+      >
+        {DAYS.map((day) => {
+          const isMobileActive = mobileDay === day.key;
+          const isToday = nowMeta?.dayIndex === day.dayIndex;
+          const hasFilteredClass =
+            hasFilter &&
+            slots.some(
+              (s) => s.type === 'class' && s.classes[day.key].subjectId === activeFilter
+            );
+
+          return (
+            <button
+              key={day.key}
+              type="button"
+              role="tab"
+              aria-selected={isMobileActive}
+              onClick={() => setMobileDay(day.key)}
+              className={`py-2 px-1 text-center text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1 ${
+                isMobileActive
+                  ? 'bg-[var(--bg-panel)] text-[var(--sig-active)] shadow-[inset_0_-2px_0_var(--sig-active)]'
+                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+              }`}
+            >
+              <span>{day.shortLabel}</span>
+              {isToday && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--sig-active)]" aria-label="Hoy" />
+              )}
+              {hasFilteredClass && !isToday && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--sig-warn)]" aria-hidden="true" />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
       <div className="w-full overflow-x-auto">
-        <table className="w-full border-collapse min-w-[740px]">
+        <table className="w-full border-collapse md:min-w-[740px]">
           <thead>
             <tr className="bg-[var(--bg-inset)] border-b border-[var(--rule-medium)]">
-              <th className="w-[106px] px-3 py-2.5 text-left font-mono-tabular text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)] border-r border-[var(--rule-medium)]">
-                Tramo
+              <th className="w-[104px] md:w-[114px] px-3 py-2 md:py-2.5 text-left font-mono-tabular text-xs font-semibold text-[var(--ink-muted)] border-r border-[var(--rule-medium)]">
+                Horario
               </th>
               {DAYS.map((day) => {
-                const isToday = todayDayIndex === day.dayIndex;
+                const isToday = nowMeta?.dayIndex === day.dayIndex;
+                const isMobileVisible = mobileDay === day.key;
                 return (
                   <th
                     key={day.key}
-                    className={`px-3 py-2.5 text-left font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.08em] border-r last:border-r-0 border-[var(--rule-hairline)] ${
+                    className={`${
+                      isMobileVisible ? 'table-cell' : 'hidden md:table-cell'
+                    } px-3 py-2 md:py-2.5 text-left text-xs font-bold tracking-[0.02em] border-r last:border-r-0 border-[var(--rule-hairline)] ${
                       isToday
-                        ? 'bg-[var(--sig-active-soft)] text-[var(--sig-active)] shadow-[inset_0_-2px_0_var(--sig-active)]'
-                        : 'text-[var(--ink-secondary)]'
+                        ? 'bg-[var(--sig-active-soft)] text-[var(--sig-active)] shadow-[inset_0_2px_0_var(--sig-active)]'
+                        : 'text-[var(--ink-primary)]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span>{day.label}</span>
                       {isToday && (
-                        <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded-[2px] bg-[var(--sig-active)] text-[#05140e]">
-                          HOY
+                        <span className="font-mono-tabular text-[11px] font-bold text-[var(--sig-active)]">
+                          Hoy
                         </span>
                       )}
                     </div>
@@ -67,21 +143,26 @@ function ScheduleTableComponent({
 
           <tbody>
             {slots.map((slot, index) => {
+              const isCurrentSlot =
+                nowMeta !== null &&
+                nowMeta.dayIndex >= 1 &&
+                nowMeta.dayIndex <= 5 &&
+                isTimeInSlot(slot.time, nowMeta.minutes);
+
               if (slot.type === 'break') {
                 return (
                   <tr
                     key={`break-${index}`}
-                    className="border-b border-[var(--rule-hairline)]"
+                    className="border-b border-[var(--rule-hairline)] bg-[var(--bg-break)]"
                   >
-                    <td className="px-3 py-1.5 bg-[var(--bg-inset)] border-r border-[var(--rule-medium)]">
-                      <div className="font-mono-tabular text-[10px] text-[var(--ink-muted)] leading-tight flex items-center justify-between gap-1">
-                        <span className="font-semibold">{slot.period}</span>
-                        <span>{slot.time}</span>
-                      </div>
+                    <td className="px-3 py-1.5 border-r border-[var(--rule-medium)] font-mono-tabular text-[11.5px] text-[var(--ink-muted)] whitespace-nowrap">
+                      {slot.time}
                     </td>
                     <td
                       colSpan={5}
-                      className="recreo-stripes px-3.5 py-1.5 font-mono-tabular text-[10px] uppercase tracking-[0.16em] text-[var(--ink-muted)]"
+                      className={`px-3.5 py-1.5 text-xs font-medium tracking-[0.04em] ${
+                        isCurrentSlot ? 'text-[var(--sig-active)]' : 'text-[var(--ink-secondary)]'
+                      }`}
                     >
                       {slot.label}
                     </td>
@@ -94,12 +175,20 @@ function ScheduleTableComponent({
                   key={`class-${index}`}
                   className="border-b last:border-b-0 border-[var(--rule-hairline)]"
                 >
-                  <td className="px-3 py-2 bg-[var(--bg-inset)] border-r border-[var(--rule-medium)] align-middle">
-                    <div className="font-mono-tabular leading-tight">
-                      <div className="text-[11px] font-bold text-[var(--ink-primary)]">
+                  <td
+                    className={`px-3 py-2 md:py-2.5 border-r border-[var(--rule-medium)] align-middle ${
+                      isCurrentSlot ? 'bg-[var(--sig-active-soft)]' : 'bg-[var(--bg-inset)]'
+                    }`}
+                  >
+                    <div className="font-mono-tabular leading-snug">
+                      <div
+                        className={`text-xs font-bold ${
+                          isCurrentSlot ? 'text-[var(--sig-active)]' : 'text-[var(--ink-primary)]'
+                        }`}
+                      >
                         {slot.period}
                       </div>
-                      <div className="text-[10px] text-[var(--ink-muted)] mt-0.5">
+                      <div className="text-[11px] md:text-[11.5px] text-[var(--ink-muted)] mt-0.5 whitespace-nowrap">
                         {slot.time}
                       </div>
                     </div>
@@ -110,15 +199,26 @@ function ScheduleTableComponent({
                     const mod = SUBJECT_MAP[item.subjectId];
                     const isSelected = activeFilter === item.subjectId;
                     const isDimmed = hasFilter && !isSelected;
-                    const isToday = todayDayIndex === day.dayIndex;
+                    const isToday = nowMeta?.dayIndex === day.dayIndex;
+                    const isNowCell = isToday && isCurrentSlot;
+                    const isMobileVisible = mobileDay === day.key;
                     const stat = absenceStats ? absenceStats[item.subjectId] : undefined;
                     const hasWarning = stat && stat.status === 'warning';
                     const hasDanger = stat && stat.status === 'danger';
+                    const hasAbsences = stat && stat.totalAbsenceHours > 0;
+
+                    const rightMeta = hasAbsences && stat
+                      ? stat.remainingHours <= 0
+                        ? 'Sin margen'
+                        : `${Number(stat.remainingHours.toFixed(1)).toString().replace('.', ',')}h lib.`
+                      : mod.tableBadge;
 
                     return (
                       <td
                         key={day.key}
-                        className={`p-0 border-r last:border-r-0 border-[var(--rule-hairline)] align-stretch ${
+                        className={`${
+                          isMobileVisible ? 'table-cell' : 'hidden md:table-cell'
+                        } p-0 border-r last:border-r-0 border-[var(--rule-hairline)] align-stretch ${
                           isToday && !isSelected ? 'bg-[var(--sig-active-soft)]' : ''
                         }`}
                       >
@@ -127,49 +227,51 @@ function ScheduleTableComponent({
                           onClick={() =>
                             onSelectCategory(isSelected ? 'all' : item.subjectId)
                           }
-                          className={`
-                            w-full h-full min-h-[64px] px-3 py-2 text-left flex flex-col justify-between gap-1.5 transition-all duration-150 cursor-pointer select-none
-                            ${
-                              isSelected
-                                ? 'bg-[var(--sig-active-bg)] ring-1 ring-inset ring-[var(--sig-active)]'
-                                : 'hover:bg-[var(--bg-elevated)]'
-                            }
-                            ${isDimmed ? 'opacity-25' : 'opacity-100'}
-                          `}
+                          aria-pressed={isSelected}
+                          className={`w-full h-full min-h-[54px] md:min-h-[68px] px-3 py-2 md:py-2.5 text-left flex flex-col justify-between gap-1 md:gap-1.5 transition-colors duration-100 cursor-pointer select-none ${
+                            isSelected
+                              ? 'bg-[var(--sig-active-bg)] shadow-[inset_0_0_0_1.5px_var(--sig-active)]'
+                              : isNowCell
+                              ? 'bg-[var(--bg-elevated)] shadow-[inset_0_0_0_1px_var(--rule-strong)]'
+                              : 'hover:bg-[var(--bg-elevated)]'
+                          } ${isDimmed ? 'opacity-25 hover:opacity-65' : 'opacity-100'}`}
                         >
-                          {/* Nombre de la asignatura protagonista */}
                           <span
-                            className={`text-[13px] font-semibold leading-snug ${
+                            className={`text-[13px] md:text-[13.5px] font-semibold leading-snug ${
                               isSelected ? 'text-[var(--sig-active)]' : 'text-[var(--ink-primary)]'
                             }`}
                           >
                             {item.title}
                           </span>
 
-                          {/* Código discreto + señal de riesgo si existe */}
                           <div className="flex items-center justify-between gap-2 w-full">
                             <span
-                              className={`font-mono-tabular text-[10px] font-medium tracking-[0.04em] ${
-                                isSelected ? 'text-[var(--sig-active)]' : 'text-[var(--ink-muted)]'
+                              className={`font-mono-tabular text-[11.5px] font-semibold ${
+                                isSelected ? 'text-[var(--sig-active)]' : 'text-[var(--ink-secondary)]'
                               }`}
                             >
                               {mod.code}
                             </span>
 
-                            {(hasDanger || hasWarning) && (
-                              <span
-                                title={
-                                  hasDanger
-                                    ? 'Módulo cerca del límite del 12% o superado'
-                                    : 'Módulo en aviso de faltas'
-                                }
-                                className={`w-2 h-2 rounded-full shrink-0 ${
-                                  hasDanger
-                                    ? 'bg-[var(--sig-danger)] shadow-[0_0_0_3px_rgba(248,113,113,0.2)]'
-                                    : 'bg-[var(--sig-warn)]'
-                                }`}
-                              />
-                            )}
+                            <span
+                              className={`inline-flex items-center gap-1.5 font-mono-tabular text-[11.5px] ${
+                                hasDanger
+                                  ? 'text-[var(--sig-danger)] font-bold'
+                                  : hasWarning
+                                  ? 'text-[var(--sig-warn)] font-bold'
+                                  : 'text-[var(--ink-muted)]'
+                              }`}
+                            >
+                              {(hasDanger || hasWarning) && (
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                    hasDanger ? 'bg-[var(--sig-danger)]' : 'bg-[var(--sig-warn)]'
+                                  }`}
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span>{rightMeta}</span>
+                            </span>
                           </div>
                         </button>
                       </td>

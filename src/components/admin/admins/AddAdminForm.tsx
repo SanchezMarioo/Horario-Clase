@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { UserPlus, ShieldCheck } from 'lucide-react';
+import { UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface AddAdminFormProps {
@@ -32,67 +32,65 @@ export default function AddAdminForm({ onAddAdmin, isPending }: AddAdminFormProp
   };
 
   return (
-    <div className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] p-4 sm:p-5 rounded-[4px] flex flex-col gap-4 h-fit">
-      <div className="flex items-center gap-2.5">
-        <div className="p-2 rounded-[3px] bg-[var(--sig-active-bg)] border border-[rgba(52,211,153,0.35)] text-[var(--sig-active)]">
-          <UserPlus size={18} />
-        </div>
-        <div>
-          <h2 className="font-display text-sm font-bold text-[var(--ink-primary)]">
-            Dar de alta Administrador
-          </h2>
-          <p className="text-[11px] text-[var(--ink-secondary)]">
-            Añade un compañero por su correo electrónico.
-          </p>
-        </div>
+    <div className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] p-4 sm:p-5 rounded-[2px] flex flex-col gap-4 h-fit">
+      <div>
+        <h2 className="text-sm font-bold text-[var(--ink-primary)]">
+          Dar de alta administrador
+        </h2>
+        <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+          Añade un delegado o compañero por su correo.
+        </p>
       </div>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
         <div>
-          <label className="font-mono-tabular text-[10px] uppercase tracking-[0.08em] text-[var(--ink-muted)] block mb-1">
-            Correo Electrónico *
+          <label
+            htmlFor="new-admin-email"
+            className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1"
+          >
+            Correo electrónico *
           </label>
           <input
+            id="new-admin-email"
             type="email"
             required
             placeholder="ejemplo@gmail.com"
             value={newAdminEmail}
             onChange={(e) => setNewAdminEmail(e.target.value)}
-            className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs text-[var(--ink-primary)] placeholder-[var(--ink-muted)] focus:outline-none focus:border-[var(--sig-active)]"
+            className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[2px] px-3 py-2 text-xs text-[var(--ink-primary)] placeholder-[var(--ink-muted)] focus:outline-none focus:border-[var(--sig-active)]"
           />
         </div>
 
         <div>
-          <label className="font-mono-tabular text-[10px] uppercase tracking-[0.08em] text-[var(--ink-muted)] block mb-1">
-            Nombre / Rol (opcional)
+          <label
+            htmlFor="new-admin-name"
+            className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1"
+          >
+            Nombre o rol (opcional)
           </label>
           <input
+            id="new-admin-name"
             type="text"
-            placeholder="Ej. Delegado DM2A, Mario..."
+            placeholder="Ej. Delegado DM2A"
             value={newAdminName}
             onChange={(e) => setNewAdminName(e.target.value)}
-            className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs text-[var(--ink-primary)] placeholder-[var(--ink-muted)] focus:outline-none focus:border-[var(--sig-active)]"
+            className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[2px] px-3 py-2 text-xs text-[var(--ink-primary)] placeholder-[var(--ink-muted)] focus:outline-none focus:border-[var(--sig-active)]"
           />
         </div>
 
         <button
           type="submit"
           disabled={isPending}
-          className="mt-1 w-full py-2.5 px-4 rounded-[3px] bg-[var(--sig-active)] hover:bg-[#4adeaa] text-[#05140e] text-xs font-bold transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+          className="mt-1 w-full py-2.5 px-4 rounded-[2px] bg-[var(--sig-active)] hover:bg-[var(--sig-active-hover)] text-[var(--sig-active-ink)] text-xs font-bold transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
         >
           <UserPlus size={14} />
-          {isPending ? 'Guardando...' : 'Dar de Alta como Admin'}
+          {isPending ? 'Guardando...' : 'Dar de alta como admin'}
         </button>
       </form>
 
-      <div className="p-3 rounded-[3px] bg-[var(--bg-inset)] border border-[var(--rule-hairline)] flex flex-col gap-1.5">
-        <span className="font-mono-tabular text-[10.5px] font-semibold text-[var(--sig-active)] uppercase tracking-[0.06em] flex items-center gap-1.5">
-          <ShieldCheck size={12} /> Sistema de Solicitudes
-        </span>
-        <p className="text-[11px] text-[var(--ink-secondary)] leading-relaxed">
-          Cualquier alumno puede acceder a <code className="font-mono-tabular text-[var(--sig-active)]">/admin</code> y solicitar permisos. Los superadministradores aprueban las peticiones abajo.
-        </p>
-      </div>
+      <p className="text-xs text-[var(--ink-muted)] leading-relaxed pt-3 border-t border-[var(--rule-hairline)] m-0">
+        Cualquier alumno autenticado puede entrar en <code className="font-mono-tabular text-[var(--ink-primary)]">/admin</code> para solicitar acceso.
+      </p>
     </div>
   );
 }

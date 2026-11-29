@@ -6,7 +6,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'DM2A · Horario y Límite de Faltas (2º DAM)',
   description:
-    'Consola de control de horario semanal, agenda compartida y límite de faltas de asistencia (12% currículo) para 2º DAM (DM2A).',
+    'Horario semanal, control del límite del 12% de faltas y agenda compartida de exámenes y entregas para 2º DAM (DM2A).',
 };
 
 export default function RootLayout({
@@ -17,19 +17,11 @@ export default function RootLayout({
   return (
     <ClerkProvider>
       <html lang="es">
-        <head>
-          <link rel="preconnect" href="https://fonts.googleapis.com" />
-          <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-          <link
-            rel="stylesheet"
-            href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
-          />
-        </head>
-        <body className="font-sans antialiased bg-[var(--bg-canvas)] text-[var(--ink-primary)] min-h-screen flex flex-col items-center px-3 py-2.5 sm:px-5 sm:py-3 relative overflow-x-hidden selection:bg-[var(--sig-active-bg)] selection:text-[var(--sig-active)]">
+        <body className="font-sans antialiased bg-[var(--bg-canvas)] text-[var(--ink-primary)] min-h-screen flex flex-col items-center px-3 py-3 sm:px-6 sm:py-5 overflow-x-hidden">
           {children}
 
           <Toaster
-            theme="dark"
+            theme="light"
             position="bottom-right"
             closeButton
             visibleToasts={3}

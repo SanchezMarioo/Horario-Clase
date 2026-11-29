@@ -4,17 +4,7 @@ import React, { useState, useEffect, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@clerk/nextjs';
 import Link from 'next/link';
-import {
-  X,
-  AlertTriangle,
-  Calendar,
-  Clock,
-  Plus,
-  Loader2,
-  AlertCircle,
-  FileText,
-  Check,
-} from 'lucide-react';
+import { X, Plus, Loader2, Check } from 'lucide-react';
 import { toast } from 'sonner';
 import { SubjectId } from '@/types/schedule';
 import { SUBJECT_MODULES, SUBJECT_MAP } from '@/data/scheduleData';
@@ -57,6 +47,12 @@ export default function AddAbsenceModal({
   const [justified, setJustified] = useState<boolean>(false);
   const [notes, setNotes] = useState<string>('');
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (isOpen && defaultSubjectId) {
+      setSubjectId(defaultSubjectId);
+    }
+  }, [isOpen, defaultSubjectId]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -110,26 +106,26 @@ export default function AddAbsenceModal({
     <div
       role="dialog"
       aria-modal="true"
-      className="modal-backdrop-in fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-[2px] overflow-y-auto"
+      aria-labelledby="modal-add-absence-title"
+      className="modal-backdrop-in fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-[#1a1916]/45 overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className="modal-panel-in relative w-full max-w-lg bg-[var(--bg-panel)] border border-[var(--rule-strong)] border-t-2 border-t-[var(--sig-active)] rounded-[4px] shadow-2xl flex flex-col max-h-[90vh] overflow-hidden my-auto"
+        className="modal-panel-in relative w-full max-w-lg bg-[var(--bg-panel)] border border-[var(--rule-strong)] rounded-[2px] shadow-[0_16px_36px_rgba(26,25,22,0.18)] flex flex-col max-h-[90vh] overflow-hidden my-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Cabecera */}
-        <div className="px-5 py-4 border-b border-[var(--rule-hairline)] flex items-start justify-between gap-3 bg-[var(--bg-inset)] shrink-0">
+        <div className="px-5 py-4 border-b border-[var(--rule-medium)] flex items-start justify-between gap-3 bg-[var(--bg-inset)] shrink-0">
           <div>
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[2px] bg-[var(--sig-warn-bg)] border border-[rgba(245,158,11,0.35)] text-[var(--sig-warn)] font-mono-tabular text-[10.5px] font-semibold uppercase tracking-[0.06em] mb-1.5">
-              <AlertTriangle size={11} /> Registro DM2A
-            </span>
-            <h2 className="font-display text-lg sm:text-xl font-bold text-[var(--ink-primary)]">
-              Registrar Falta de Asistencia
+            <h2
+              id="modal-add-absence-title"
+              className="text-lg font-bold text-[var(--ink-primary)]"
+            >
+              Registrar falta de asistencia
             </h2>
-            <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
-              Registro personal y privado sobre tu límite del 12% por módulo.
+            <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+              Registro personal sobre el límite del 12% por módulo.
             </p>
           </div>
 
@@ -137,13 +133,12 @@ export default function AddAbsenceModal({
             type="button"
             onClick={onClose}
             aria-label="Cerrar modal"
-            className="p-1.5 rounded-[3px] bg-[var(--bg-elevated)] border border-[var(--rule-medium)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:border-[var(--rule-strong)] transition-colors shrink-0 cursor-pointer"
+            className="p-1.5 rounded-[2px] bg-[var(--bg-panel)] border border-[var(--rule-medium)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:border-[var(--rule-strong)] transition-colors shrink-0 cursor-pointer"
           >
             <X size={16} />
           </button>
         </div>
 
-        {/* Contenido */}
         {!isLoaded ? (
           <div className="p-5 space-y-4" aria-busy="true">
             <span className="tech-skeleton h-9 w-full block" />
@@ -151,39 +146,47 @@ export default function AddAbsenceModal({
               <span className="tech-skeleton h-9 w-full block" />
               <span className="tech-skeleton h-9 w-full block" />
             </div>
-            <span className="tech-skeleton h-9 w-full block" />
             <span className="tech-skeleton h-14 w-full block" />
           </div>
         ) : !isSignedIn ? (
-          <div className="p-8 text-center flex flex-col items-center gap-3">
-            <div className="p-3 rounded-[4px] bg-[var(--sig-warn-bg)] border border-[rgba(245,158,11,0.35)] text-[var(--sig-warn)]">
-              <AlertCircle size={28} />
-            </div>
-            <h3 className="font-display text-base font-bold text-[var(--ink-primary)]">
-              Inicio de sesión requerido
+          <div className="p-6 flex flex-col gap-3">
+            <h3 className="text-base font-bold text-[var(--ink-primary)]">
+              Necesitas iniciar sesión
             </h3>
-            <p className="text-xs text-[var(--ink-secondary)] max-w-xs leading-relaxed">
-              Inicia sesión con tu cuenta para registrar y llevar el control de tus faltas personales.
+            <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+              Las faltas son privadas por alumno. Entra con tu cuenta para guardar tus ausencias y calcular tu margen real del 12%.
             </p>
-            <Link
-              href="/sign-in"
-              className="mt-2 px-5 py-2 rounded-[4px] bg-[var(--sig-active)] hover:bg-[#4adeaa] text-[#05140e] text-xs font-bold transition-colors"
-            >
-              Iniciar Sesión
-            </Link>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-[2px] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] bg-[var(--bg-inset)] border border-[var(--rule-medium)] cursor-pointer"
+              >
+                Cerrar
+              </button>
+              <Link
+                href="/sign-in"
+                className="px-4 py-2 rounded-[2px] bg-[var(--sig-active)] hover:bg-[var(--sig-active-hover)] text-[var(--sig-active-ink)] text-xs font-bold transition-colors"
+              >
+                Iniciar sesión
+              </Link>
+            </div>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
             <div className="p-5 overflow-y-auto space-y-4 flex-1">
-              {/* Asignatura */}
               <div>
-                <label className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--ink-muted)] block mb-1.5">
+                <label
+                  htmlFor="modal-absence-subject"
+                  className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1.5"
+                >
                   Módulo / Asignatura
                 </label>
                 <select
+                  id="modal-absence-subject"
                   value={subjectId}
                   onChange={(e) => setSubjectId(e.target.value as SubjectId)}
-                  className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)]"
+                  className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[2px] px-3 py-2 text-xs text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)]"
                 >
                   {SUBJECT_MODULES.map((mod) => (
                     <option key={mod.id} value={mod.id}>
@@ -193,7 +196,7 @@ export default function AddAbsenceModal({
                 </select>
 
                 {currentMod && (
-                  <div className="mt-2 px-3 py-2 rounded-[2px] bg-[var(--bg-inset)] border border-[var(--rule-hairline)] flex items-center justify-between font-mono-tabular text-[11px] text-[var(--ink-secondary)]">
+                  <div className="mt-2 px-3 py-2 border-y border-[var(--rule-hairline)] bg-[var(--bg-inset)] flex items-center justify-between font-mono-tabular text-xs text-[var(--ink-secondary)]">
                     <span>
                       Carga: <strong className="text-[var(--ink-primary)]">{currentMod.weeklyHours}</strong>
                     </span>
@@ -204,21 +207,27 @@ export default function AddAbsenceModal({
                 )}
               </div>
 
-              {/* Fecha y Horas */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--ink-muted)] mb-1.5 flex items-center gap-1">
-                    <Calendar size={12} className="text-[var(--sig-active)]" /> Fecha
+                  <label
+                    htmlFor="modal-absence-date"
+                    className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1.5"
+                  >
+                    Fecha
                   </label>
-                  <DatePicker value={date} onChange={setDate} />
+                  <DatePicker id="modal-absence-date" value={date} onChange={setDate} />
                 </div>
 
                 <div>
-                  <label className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--ink-muted)] mb-1.5 flex items-center gap-1">
-                    <Clock size={12} className="text-[var(--sig-active)]" /> Horas perdidas
+                  <label
+                    htmlFor="modal-absence-hours"
+                    className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1.5"
+                  >
+                    Horas perdidas
                   </label>
                   <div className="flex items-center gap-1.5">
                     <input
+                      id="modal-absence-hours"
                       type="number"
                       required
                       min={0.5}
@@ -226,7 +235,7 @@ export default function AddAbsenceModal({
                       step={0.5}
                       value={hours}
                       onChange={(e) => setHours(Number(e.target.value))}
-                      className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs font-mono-tabular text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)]"
+                      className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[2px] px-3 py-2 text-xs font-mono-tabular text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)]"
                     />
                     <div className="flex gap-1">
                       {[1, 2, 3].map((h) => (
@@ -234,7 +243,7 @@ export default function AddAbsenceModal({
                           key={h}
                           type="button"
                           onClick={() => setHours(h)}
-                          className={`px-2.5 py-2 font-mono-tabular text-[11px] font-bold rounded-[3px] border transition-colors cursor-pointer ${
+                          className={`px-2.5 py-2 font-mono-tabular text-xs font-bold rounded-[2px] border transition-colors cursor-pointer ${
                             hours === h
                               ? 'bg-[var(--sig-active-bg)] text-[var(--sig-active)] border-[var(--sig-active)]'
                               : 'bg-[var(--bg-inset)] text-[var(--ink-secondary)] border-[var(--rule-hairline)] hover:text-[var(--ink-primary)]'
@@ -248,30 +257,32 @@ export default function AddAbsenceModal({
                 </div>
               </div>
 
-              {/* Estado de Justificación */}
               <div>
-                <label className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--ink-muted)] block mb-1.5">
-                  Tipo de Falta
-                </label>
-                <div className="grid grid-cols-2 gap-2">
+                <span
+                  id="modal-absence-type-label"
+                  className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1.5"
+                >
+                  Tipo de falta
+                </span>
+                <div role="group" aria-labelledby="modal-absence-type-label" className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setJustified(false)}
-                    className={`py-2 px-3 text-xs font-semibold rounded-[3px] border transition-colors cursor-pointer flex items-center justify-center gap-2 ${
+                    className={`py-2 px-3 text-xs font-semibold rounded-[2px] border transition-colors cursor-pointer flex items-center justify-center gap-2 ${
                       !justified
-                        ? 'bg-[var(--sig-danger-bg)] text-[var(--sig-danger)] border-[rgba(248,113,113,0.45)]'
+                        ? 'bg-[var(--sig-danger-bg)] text-[var(--sig-danger)] border-[rgba(168,53,36,0.45)]'
                         : 'bg-[var(--bg-inset)] text-[var(--ink-secondary)] border-[var(--rule-hairline)] hover:text-[var(--ink-primary)]'
                     }`}
                   >
-                    <X size={13} /> Sin Justificar
+                    <X size={13} /> Sin justificar
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setJustified(true)}
-                    className={`py-2 px-3 text-xs font-semibold rounded-[3px] border transition-colors cursor-pointer flex items-center justify-center gap-2 ${
+                    className={`py-2 px-3 text-xs font-semibold rounded-[2px] border transition-colors cursor-pointer flex items-center justify-center gap-2 ${
                       justified
-                        ? 'bg-[var(--sig-ok-bg)] text-[var(--sig-ok)] border-[rgba(74,222,128,0.45)]'
+                        ? 'bg-[var(--sig-ok-bg)] text-[var(--sig-ok)] border-[rgba(46,107,70,0.45)]'
                         : 'bg-[var(--bg-inset)] text-[var(--ink-secondary)] border-[var(--rule-hairline)] hover:text-[var(--ink-primary)]'
                     }`}
                   >
@@ -280,36 +291,38 @@ export default function AddAbsenceModal({
                 </div>
               </div>
 
-              {/* Motivo */}
               <div>
-                <label className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--ink-muted)] mb-1.5 flex items-center gap-1">
-                  <FileText size={12} /> Motivo / Observaciones (opcional)
+                <label
+                  htmlFor="modal-absence-notes"
+                  className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1.5"
+                >
+                  Motivo u observaciones (opcional)
                 </label>
                 <textarea
+                  id="modal-absence-notes"
                   rows={2}
                   maxLength={200}
-                  placeholder="Ej. Cita médica, huelga de transporte, trámite oficial..."
+                  placeholder="Ej. Cita médica, retraso en transporte, trámite..."
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs text-[var(--ink-primary)] placeholder-[var(--ink-muted)] focus:outline-none focus:border-[var(--sig-active)] resize-none"
+                  className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[2px] px-3 py-2 text-xs text-[var(--ink-primary)] placeholder-[var(--ink-muted)] focus:outline-none focus:border-[var(--sig-active)] resize-none"
                 />
               </div>
             </div>
 
-            {/* Pie */}
-            <div className="px-5 py-3 border-t border-[var(--rule-hairline)] bg-[var(--bg-inset)] flex justify-end items-center gap-2 shrink-0">
+            <div className="px-5 py-3 border-t border-[var(--rule-medium)] bg-[var(--bg-inset)] flex justify-end items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={onClose}
                 disabled={isPending}
-                className="px-4 py-2 rounded-[3px] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] bg-[var(--bg-elevated)] border border-[var(--rule-medium)] transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-[2px] text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] bg-[var(--bg-panel)] border border-[var(--rule-medium)] transition-colors cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={isPending}
-                className="px-5 py-2 rounded-[3px] bg-[var(--sig-active)] hover:bg-[#4adeaa] text-[#05140e] text-xs font-bold transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 rounded-[2px] bg-[var(--sig-active)] hover:bg-[var(--sig-active-hover)] text-[var(--sig-active-ink)] text-xs font-bold transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
               >
                 {isPending ? (
                   <>
@@ -319,7 +332,7 @@ export default function AddAbsenceModal({
                 ) : (
                   <>
                     <Plus size={14} strokeWidth={2.5} />
-                    Registrar Falta
+                    Registrar falta
                   </>
                 )}
               </button>

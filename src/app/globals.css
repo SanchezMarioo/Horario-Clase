@@ -1,59 +1,108 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/hanken-grotesk-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/hanken-grotesk-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Chivo Mono";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/chivo-mono-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Chivo Mono";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/chivo-mono-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @theme {
-  --font-display: "Space Grotesk", system-ui, sans-serif;
-  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Hanken Grotesk", system-ui, -apple-system, sans-serif;
+  --font-sans: "Hanken Grotesk", system-ui, -apple-system, sans-serif;
+  --font-mono: "Chivo Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 :root {
-  color-scheme: dark;
-  --font-display: "Space Grotesk", system-ui, sans-serif;
-  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  color-scheme: light;
+  --font-display: "Hanken Grotesk", system-ui, -apple-system, sans-serif;
+  --font-sans: "Hanken Grotesk", system-ui, -apple-system, sans-serif;
+  --font-mono: "Chivo Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Superficies con contraste real (grafito profundo -> panel elevado -> pozo) */
-  --bg-canvas: #0b0e0d;
-  --bg-panel: #131715;
-  --bg-elevated: #1b211e;
-  --bg-inset: #090c0b;
-  --bg-hover: #222a26;
+  /* Piedra mineral / papel técnico neutro (cero negro, cero azul oscuro, cero crema amarillento) */
+  --bg-canvas: #ededeb;
+  --bg-panel: #f9f9f7;
+  --bg-inset: #e3e2de;
+  --bg-elevated: #eae9e5;
+  --bg-hover: #dfded9;
+  --bg-break: #e6e5e1;
 
-  /* Tintas y reglas */
-  --ink-primary: #f2efe9;
-  --ink-secondary: #aeb5ac;
-  --ink-muted: #70786e;
-  --rule-hairline: rgba(242, 239, 233, 0.09);
-  --rule-medium: rgba(242, 239, 233, 0.17);
-  --rule-strong: rgba(242, 239, 233, 0.34);
+  /* Tinta carbón (contraste >= 5.5:1 incluso en el nivel más suave) */
+  --ink-primary: #1a1916;
+  --ink-secondary: #434038;
+  --ink-muted: #5c574d;
+  --rule-hairline: rgba(26, 25, 22, 0.12);
+  --rule-medium: rgba(26, 25, 22, 0.24);
+  --rule-strong: rgba(26, 25, 22, 0.48);
 
-  /* Acento principal (esmeralda técnico luminoso) + señales funcionales de riesgo */
-  --sig-active: #34d399;
-  --sig-active-strong: #10b981;
-  --sig-active-bg: rgba(52, 211, 153, 0.14);
-  --sig-active-soft: rgba(52, 211, 153, 0.05);
+  /* Acento orgánico: verde oliva profundo (cero azul, índigo o morado) */
+  --sig-active: #3f5e36;
+  --sig-active-hover: #324c2b;
+  --sig-active-ink: #f9f9f7;
+  --sig-active-bg: rgba(63, 94, 54, 0.11);
+  --sig-active-soft: rgba(63, 94, 54, 0.055);
 
-  --sig-ok: #4ade80;
-  --sig-ok-bg: rgba(74, 222, 128, 0.12);
-  --sig-warn: #f59e0b;
-  --sig-warn-bg: rgba(245, 158, 11, 0.14);
-  --sig-danger: #f87171;
-  --sig-danger-bg: rgba(248, 113, 113, 0.15);
-  --sig-event: #fbbf24;
-  --sig-event-bg: rgba(251, 191, 36, 0.13);
+  /* Señales orgánicas / editoriales reales (12% y tipos de agenda) */
+  --sig-ok: #2e6b46;
+  --sig-ok-bg: rgba(46, 107, 70, 0.11);
+  --sig-warn: #87520e;
+  --sig-warn-bg: rgba(135, 82, 14, 0.11);
+  --sig-danger: #a83524;
+  --sig-danger-bg: rgba(168, 53, 36, 0.11);
+  --sig-event: #8a5612;
+  --sig-event-bg: rgba(138, 86, 18, 0.11);
+  --sig-task: #6b532c;
+  --sig-task-bg: rgba(107, 83, 44, 0.11);
+}
+
+html {
+  font-size: 16px;
 }
 
 body {
   background-color: var(--bg-canvas);
-  background-image:
-    linear-gradient(to right, rgba(242, 239, 233, 0.025) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(242, 239, 233, 0.025) 1px, transparent 1px);
-  background-size: 28px 28px;
   color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
   min-height: 100vh;
   position: relative;
   overflow-x: hidden;
   caret-color: var(--sig-active);
+}
+
+::selection {
+  background: var(--sig-active-bg);
+  color: var(--ink-primary);
 }
 
 .font-display {
@@ -65,19 +114,17 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
 :focus-visible {
   outline: 2px solid var(--sig-active);
   outline-offset: 2px;
 }
 
-.recreo-stripes {
-  background: repeating-linear-gradient(
-    -45deg,
-    rgba(242, 239, 233, 0.022),
-    rgba(242, 239, 233, 0.022) 6px,
-    transparent 6px,
-    transparent 12px
-  );
+a {
+  text-underline-offset: 4px;
 }
 
 ::-webkit-scrollbar {
@@ -90,15 +137,15 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(242, 239, 233, 0.18);
+  background: rgba(26, 25, 22, 0.24);
   border-radius: 2px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(242, 239, 233, 0.3);
+  background: rgba(26, 25, 22, 0.42);
 }
 
-@keyframes tech-shimmer {
+@keyframes acta-shimmer {
   0% {
     background-position: 200% 0;
   }
@@ -110,12 +157,12 @@ body {
 .tech-skeleton {
   background: linear-gradient(
     90deg,
-    rgba(242, 239, 233, 0.04) 25%,
-    rgba(242, 239, 233, 0.09) 50%,
-    rgba(242, 239, 233, 0.04) 75%
+    rgba(26, 25, 22, 0.06) 25%,
+    rgba(26, 25, 22, 0.12) 50%,
+    rgba(26, 25, 22, 0.06) 75%
   );
   background-size: 200% 100%;
-  animation: tech-shimmer 1.6s ease-in-out infinite;
+  animation: acta-shimmer 1.5s ease-in-out infinite;
   border-radius: 2px;
 }
 
@@ -140,122 +187,125 @@ body {
 @keyframes modal-panel-in {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.97);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
 .modal-backdrop-in {
-  animation: modal-backdrop-in 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: modal-backdrop-in 140ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .modal-panel-in {
-  animation: modal-panel-in 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: modal-panel-in 150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 /* =========================================================
-   SONNER TOASTS — CONSOLA TÉCNICA DM2A
+   SONNER TOASTS — PIEDRA Y TINTA DM2A
    ========================================================= */
 @keyframes dm2a-toast-in {
   from {
     opacity: 0;
-    transform: translateX(18px) scale(0.96);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: translateY(0);
   }
 }
 
 [data-sonner-toaster] [data-sonner-toast].dm2a-toast {
-  background: #131715 !important;
-  color: #f2efe9 !important;
-  border: 1px solid rgba(242, 239, 233, 0.18) !important;
-  border-left: 3px solid var(--sig-active) !important;
-  border-radius: 4px !important;
+  background: var(--bg-panel) !important;
+  color: var(--ink-primary) !important;
+  border: 1px solid var(--rule-strong) !important;
+  border-radius: 2px !important;
   padding: 12px 14px !important;
-  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.6) !important;
+  box-shadow: 0 8px 20px rgba(26, 25, 22, 0.14) !important;
   font-family: var(--font-sans) !important;
-  animation: dm2a-toast-in 240ms cubic-bezier(0.16, 1, 0.3, 1) !important;
-  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), opacity 180ms ease !important;
-}
-
-[data-sonner-toaster] [data-sonner-toast][data-type="success"].dm2a-toast {
-  border-left-color: var(--sig-active) !important;
+  animation: dm2a-toast-in 150ms cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), opacity 140ms ease !important;
 }
 
 [data-sonner-toaster] [data-sonner-toast][data-type="success"] [data-icon] {
-  color: var(--sig-active) !important;
-}
-
-[data-sonner-toaster] [data-sonner-toast][data-type="error"].dm2a-toast {
-  border-left-color: var(--sig-danger) !important;
+  color: var(--sig-ok) !important;
 }
 
 [data-sonner-toaster] [data-sonner-toast][data-type="error"] [data-icon] {
   color: var(--sig-danger) !important;
 }
 
-[data-sonner-toaster] [data-sonner-toast][data-type="warning"].dm2a-toast {
-  border-left-color: var(--sig-warn) !important;
-}
-
 [data-sonner-toaster] [data-sonner-toast][data-type="warning"] [data-icon] {
   color: var(--sig-warn) !important;
 }
 
-[data-sonner-toaster] [data-sonner-toast][data-type="info"].dm2a-toast {
-  border-left-color: var(--sig-active) !important;
+[data-sonner-toaster] [data-sonner-toast][data-type="info"] [data-icon] {
+  color: var(--sig-active) !important;
 }
 
 [data-sonner-toaster] .dm2a-toast-title {
   font-size: 13px !important;
   font-weight: 600 !important;
-  color: #f2efe9 !important;
-  line-height: 1.3 !important;
+  color: var(--ink-primary) !important;
+  line-height: 1.35 !important;
 }
 
 [data-sonner-toaster] .dm2a-toast-desc {
-  font-size: 11.5px !important;
-  color: #aeb5ac !important;
+  font-size: 12px !important;
+  color: var(--ink-secondary) !important;
   margin-top: 2px !important;
 }
 
 [data-sonner-toaster] .dm2a-toast-action {
   background: var(--sig-active) !important;
-  color: #05140e !important;
-  font-family: var(--font-mono) !important;
-  font-size: 11px !important;
-  font-weight: 700 !important;
-  border-radius: 3px !important;
+  color: var(--sig-active-ink) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  border-radius: 2px !important;
   padding: 5px 10px !important;
-  transition: background-color 140ms ease !important;
+  transition: background-color 120ms ease !important;
 }
 
 [data-sonner-toaster] .dm2a-toast-action:hover {
-  background: #4adeaa !important;
+  background: var(--sig-active-hover) !important;
 }
 
 [data-sonner-toaster] .dm2a-toast-cancel {
-  background: #1b211e !important;
-  color: #aeb5ac !important;
-  border: 1px solid rgba(242, 239, 233, 0.16) !important;
-  font-size: 11px !important;
-  border-radius: 3px !important;
+  background: var(--bg-inset) !important;
+  color: var(--ink-secondary) !important;
+  border: 1px solid var(--rule-medium) !important;
+  font-size: 12px !important;
+  border-radius: 2px !important;
 }
 
 [data-sonner-toaster] .dm2a-toast-close {
-  background: #090c0b !important;
-  color: #aeb5ac !important;
-  border: 1px solid rgba(242, 239, 233, 0.18) !important;
-  border-radius: 3px !important;
+  background: var(--bg-panel) !important;
+  color: var(--ink-secondary) !important;
+  border: 1px solid var(--rule-medium) !important;
+  border-radius: 2px !important;
   transition: color 120ms ease, border-color 120ms ease !important;
 }
 
 [data-sonner-toaster] .dm2a-toast-close:hover {
-  color: #f2efe9 !important;
-  border-color: rgba(242, 239, 233, 0.36) !important;
+  color: var(--ink-primary) !important;
+  border-color: var(--rule-strong) !important;
+}
+
+.dm2a-clerk-host .cl-cardBox,
+.dm2a-clerk-host .cl-card {
+  box-shadow: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -22,53 +22,56 @@ export default function AdminTabs({
 }: AdminTabsProps) {
   return (
     <nav
-      aria-label="Secciones del Panel de Administración"
-      className="inline-flex flex-wrap items-center gap-1 p-1 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--rule-medium)] w-fit"
+      aria-label="Secciones del panel de administración"
+      className="flex flex-wrap items-center gap-5 border-b border-[var(--rule-medium)]"
     >
       <button
         type="button"
         onClick={() => onSectionChange('faltas')}
-        className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-[2px] text-xs font-semibold transition-colors cursor-pointer ${
+        className={`inline-flex items-center gap-2 pb-2 text-xs sm:text-[13px] transition-colors duration-100 cursor-pointer border-b-2 -mb-[1px] ${
           activeSection === 'faltas'
-            ? 'bg-[var(--sig-active-bg)] text-[var(--sig-active)] border border-[rgba(52,211,153,0.45)]'
-            : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] border border-transparent'
+            ? 'border-[var(--sig-active)] text-[var(--ink-primary)] font-bold'
+            : 'border-transparent text-[var(--ink-muted)] hover:text-[var(--ink-primary)] font-medium'
         }`}
       >
-        <Table2 size={14} /> Control de Faltas (12%)
+        <Table2 size={14} className={activeSection === 'faltas' ? 'text-[var(--sig-active)]' : ''} />
+        <span>Control de faltas (12%)</span>
       </button>
 
       <button
         type="button"
         onClick={() => onSectionChange('calendario')}
-        className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-[2px] text-xs font-semibold transition-colors cursor-pointer ${
+        className={`inline-flex items-center gap-2 pb-2 text-xs sm:text-[13px] transition-colors duration-100 cursor-pointer border-b-2 -mb-[1px] ${
           activeSection === 'calendario'
-            ? 'bg-[var(--sig-active-bg)] text-[var(--sig-active)] border border-[rgba(52,211,153,0.45)]'
-            : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] border border-transparent'
+            ? 'border-[var(--sig-active)] text-[var(--ink-primary)] font-bold'
+            : 'border-transparent text-[var(--ink-muted)] hover:text-[var(--ink-primary)] font-medium'
         }`}
       >
-        <Calendar size={14} /> Gestión del Calendario
-        <span className="font-mono-tabular text-[10px] px-1.5 py-0.2 rounded-[2px] bg-[var(--bg-inset)] border border-[var(--rule-hairline)] text-[var(--ink-primary)]">
-          {eventCount}
+        <Calendar size={14} className={activeSection === 'calendario' ? 'text-[var(--sig-active)]' : ''} />
+        <span>Gestión del calendario</span>
+        <span className="font-mono-tabular text-xs text-[var(--ink-muted)]">
+          ({eventCount})
         </span>
       </button>
 
       <button
         type="button"
         onClick={() => onSectionChange('admins')}
-        className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-[2px] text-xs font-semibold transition-colors cursor-pointer ${
+        className={`inline-flex items-center gap-2 pb-2 text-xs sm:text-[13px] transition-colors duration-100 cursor-pointer border-b-2 -mb-[1px] ${
           activeSection === 'admins'
-            ? 'bg-[var(--sig-active-bg)] text-[var(--sig-active)] border border-[rgba(52,211,153,0.45)]'
-            : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] border border-transparent'
+            ? 'border-[var(--sig-active)] text-[var(--ink-primary)] font-bold'
+            : 'border-transparent text-[var(--ink-muted)] hover:text-[var(--ink-primary)] font-medium'
         }`}
       >
-        <ShieldCheck size={14} /> Administradores
+        <ShieldCheck size={14} className={activeSection === 'admins' ? 'text-[var(--sig-active)]' : ''} />
+        <span>Administradores</span>
         {pendingRequestCount > 0 && (
-          <span className="font-mono-tabular text-[10px] px-1.5 py-0.2 rounded-[2px] bg-[var(--sig-warn)] text-[#05140e] font-bold">
+          <span className="font-mono-tabular text-[11px] px-1.5 py-0.5 rounded-[2px] bg-[var(--sig-warn)] text-[var(--sig-active-ink)] font-bold">
             {pendingRequestCount}
           </span>
         )}
-        <span className="font-mono-tabular text-[10px] px-1.5 py-0.2 rounded-[2px] bg-[var(--bg-inset)] border border-[var(--rule-hairline)] text-[var(--ink-primary)]">
-          {adminCount}
+        <span className="font-mono-tabular text-xs text-[var(--ink-muted)]">
+          ({adminCount})
         </span>
       </button>
     </nav>

@@ -4,18 +4,7 @@ import React, { useState, useEffect, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@clerk/nextjs';
 import Link from 'next/link';
-import {
-  X,
-  Calendar,
-  Clock,
-  AlertCircle,
-  ShieldAlert,
-  Loader2,
-  BookOpen,
-  Send,
-  Pencil,
-  Star,
-} from 'lucide-react';
+import { X, Loader2, Send, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { AcademicEvent, CalendarEventType } from '@/types/calendar';
 import { SubjectId } from '@/types/schedule';
@@ -103,7 +92,7 @@ export default function AddEventModal({
     e.preventDefault();
 
     if (!title.trim()) {
-      toast.error('Por favor introduce un título para la tarea o examen');
+      toast.error('Introduce un título para la tarea o examen');
       return;
     }
 
@@ -168,41 +157,28 @@ export default function AddEventModal({
     <div
       role="dialog"
       aria-modal="true"
-      className="modal-backdrop-in fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-[2px] overflow-y-auto"
+      aria-labelledby="modal-add-event-title"
+      className="modal-backdrop-in fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-[#1a1916]/45 overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className="modal-panel-in relative w-full max-w-xl bg-[var(--bg-panel)] border border-[var(--rule-strong)] border-t-2 border-t-[var(--sig-active)] rounded-[4px] shadow-2xl flex flex-col max-h-[92vh] overflow-hidden my-auto"
+        className="modal-panel-in relative w-full max-w-xl bg-[var(--bg-panel)] border border-[var(--rule-strong)] rounded-[2px] shadow-[0_16px_36px_rgba(26,25,22,0.18)] flex flex-col max-h-[92vh] overflow-hidden my-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Cabecera */}
-        <div className="px-5 py-4 border-b border-[var(--rule-hairline)] flex items-start justify-between gap-4 bg-[var(--bg-inset)] shrink-0">
+        <div className="px-5 py-4 border-b border-[var(--rule-medium)] flex items-start justify-between gap-4 bg-[var(--bg-inset)] shrink-0">
           <div>
-            <div className="flex flex-wrap items-center gap-2 mb-1.5">
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[2px] bg-[var(--sig-active-bg)] border border-[rgba(52,211,153,0.4)] text-[var(--sig-active)] font-mono-tabular text-[10.5px] font-semibold uppercase tracking-[0.06em]">
-                {isEditing ? (
-                  <>
-                    <Pencil size={11} /> Modo Edición
-                  </>
-                ) : (
-                  <>
-                    <Calendar size={11} /> Calendario DM2A
-                  </>
-                )}
-              </span>
-              <span className="font-mono-tabular text-[10px] font-semibold text-[var(--sig-warn)] bg-[var(--sig-warn-bg)] px-2 py-0.5 rounded-[2px] border border-[rgba(245,158,11,0.35)]">
-                SOLO ADMINS
-              </span>
-            </div>
-            <h2 className="font-display text-lg sm:text-xl font-bold text-[var(--ink-primary)]">
-              {isEditing ? 'Editar Tarea o Examen' : 'Añadir Tarea o Examen'}
+            <h2
+              id="modal-add-event-title"
+              className="text-lg font-bold text-[var(--ink-primary)]"
+            >
+              {isEditing ? 'Editar tarea o examen' : 'Añadir tarea o examen'}
             </h2>
-            <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
+            <p className="text-xs text-[var(--ink-muted)] mt-0.5">
               {isEditing
-                ? 'Modifica los detalles, fecha límite o temática de esta entrega.'
-                : 'Publica entregas o fechas clave en la agenda compartida del grupo.'}
+                ? 'Modifica fecha, título o detalles de esta entrega.'
+                : 'Solo delegados o administradores pueden publicar fechas compartidas.'}
             </p>
           </div>
 
@@ -210,13 +186,12 @@ export default function AddEventModal({
             type="button"
             onClick={onClose}
             aria-label="Cerrar modal"
-            className="p-1.5 rounded-[3px] bg-[var(--bg-elevated)] border border-[var(--rule-medium)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:border-[var(--rule-strong)] transition-colors shrink-0 cursor-pointer"
+            className="p-1.5 rounded-[2px] bg-[var(--bg-panel)] border border-[var(--rule-medium)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:border-[var(--rule-strong)] transition-colors shrink-0 cursor-pointer"
           >
             <X size={16} />
           </button>
         </div>
 
-        {/* Contenido */}
         {!isLoaded ? (
           <div className="p-5 space-y-4" aria-busy="true">
             <div className="grid grid-cols-4 gap-2">
@@ -226,79 +201,93 @@ export default function AddEventModal({
             </div>
             <span className="tech-skeleton h-10 w-full block" />
             <span className="tech-skeleton h-10 w-full block" />
-            <div className="grid grid-cols-2 gap-3">
-              <span className="tech-skeleton h-10 w-full block" />
-              <span className="tech-skeleton h-10 w-full block" />
-            </div>
           </div>
         ) : !isSignedIn ? (
-          <div className="p-8 text-center flex flex-col items-center gap-3">
-            <div className="p-3 rounded-[4px] bg-[var(--sig-warn-bg)] border border-[rgba(245,158,11,0.35)] text-[var(--sig-warn)]">
-              <AlertCircle size={28} />
-            </div>
-            <h3 className="font-display text-base font-bold text-[var(--ink-primary)]">
+          <div className="p-6 flex flex-col gap-3">
+            <h3 className="text-base font-bold text-[var(--ink-primary)]">
               Inicio de sesión requerido
             </h3>
-            <p className="text-xs text-[var(--ink-secondary)] max-w-sm leading-relaxed">
-              Debes iniciar sesión con tu cuenta para acceder a la gestión del calendario.
+            <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+              Inicia sesión con tu cuenta para acceder a la gestión de exámenes y entregas del grupo.
             </p>
-            <Link
-              href="/sign-in"
-              className="mt-2 px-5 py-2 rounded-[4px] bg-[var(--sig-active)] hover:bg-[#4adeaa] text-[#05140e] text-xs font-bold transition-colors"
-            >
-              Iniciar Sesión
-            </Link>
-          </div>
-        ) : !isAdmin ? (
-          <div className="p-8 text-center flex flex-col items-center gap-3">
-            <div className="p-3 rounded-[4px] bg-[var(--sig-warn-bg)] border border-[rgba(245,158,11,0.35)] text-[var(--sig-warn)]">
-              <ShieldAlert size={28} />
-            </div>
-            <h3 className="font-display text-base font-bold text-[var(--ink-primary)]">
-              Acceso Exclusivo para Administradores
-            </h3>
-            <p className="text-xs text-[var(--ink-secondary)] max-w-md leading-relaxed">
-              El calendario oficial de exámenes y tareas solo puede ser modificado por delegados o administradores del curso.
-            </p>
-            <div className="p-3 rounded-[3px] bg-[var(--bg-inset)] border border-[var(--rule-medium)] text-xs text-[var(--ink-secondary)] max-w-md text-left">
-              <strong>¿Eres delegado o profesor?</strong> Puedes activarte introduciendo el código de invitación en el <strong>Panel Admin</strong>.
-            </div>
-            <div className="flex gap-2.5 mt-2">
+            <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-[3px] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] bg-[var(--bg-elevated)] border border-[var(--rule-medium)] cursor-pointer"
+                className="px-4 py-2 rounded-[2px] text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] bg-[var(--bg-inset)] border border-[var(--rule-medium)] cursor-pointer"
+              >
+                Cerrar
+              </button>
+              <Link
+                href="/sign-in"
+                className="px-4 py-2 rounded-[2px] bg-[var(--sig-active)] hover:bg-[var(--sig-active-hover)] text-[var(--sig-active-ink)] text-xs font-bold transition-colors"
+              >
+                Iniciar sesión
+              </Link>
+            </div>
+          </div>
+        ) : !isAdmin ? (
+          <div className="p-6 flex flex-col gap-3">
+            <h3 className="text-base font-bold text-[var(--ink-primary)]">
+              Solo delegados y administradores
+            </h3>
+            <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+              Las fechas del calendario compartido solo pueden crearlas o editarlas los administradores del grupo. Si eres delegado, solicita acceso desde el panel de administración.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-[2px] text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] bg-[var(--bg-inset)] border border-[var(--rule-medium)] cursor-pointer"
               >
                 Cerrar
               </button>
               <Link
                 href="/admin"
-                className="px-4 py-2 rounded-[3px] bg-[var(--sig-active)] hover:bg-[#4adeaa] text-[#05140e] text-xs font-bold transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-[2px] bg-[var(--sig-active)] hover:bg-[var(--sig-active-hover)] text-[var(--sig-active-ink)] text-xs font-bold transition-colors"
               >
-                Ir al Panel Admin
+                Ir a Admin
               </Link>
             </div>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
             <div className="p-5 overflow-y-auto space-y-4 flex-1">
-              {/* Tipo de evento */}
               <div>
-                <label className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--ink-muted)] block mb-1.5">
-                  Tipo de Evento
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <span
+                  id="event-type-label"
+                  className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1.5"
+                >
+                  Tipo de evento
+                </span>
+                <div role="group" aria-labelledby="event-type-label" className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {[
-                    { id: 'exam', label: 'Examen', activeClass: 'bg-[rgba(248,113,113,0.14)] text-[#fca5a5] border-[rgba(248,113,113,0.45)]' },
-                    { id: 'assignment', label: 'Tarea', activeClass: 'bg-[rgba(56,189,248,0.14)] text-[#7dd3fc] border-[rgba(56,189,248,0.45)]' },
-                    { id: 'project', label: 'Proyecto', activeClass: 'bg-[rgba(251,191,36,0.14)] text-[#fde68a] border-[rgba(251,191,36,0.45)]' },
-                    { id: 'reminder', label: 'Aviso', activeClass: 'bg-[var(--sig-active-bg)] text-[var(--sig-active)] border-[var(--sig-active)]' },
+                    {
+                      id: 'exam',
+                      label: 'Examen',
+                      activeClass: 'bg-[var(--sig-danger-bg)] text-[var(--sig-danger)] border-[rgba(168,53,36,0.45)]',
+                    },
+                    {
+                      id: 'assignment',
+                      label: 'Tarea',
+                      activeClass: 'bg-[var(--sig-task-bg)] text-[var(--sig-task)] border-[rgba(107,83,44,0.45)]',
+                    },
+                    {
+                      id: 'project',
+                      label: 'Proyecto',
+                      activeClass: 'bg-[var(--sig-event-bg)] text-[var(--sig-event)] border-[rgba(138,86,18,0.45)]',
+                    },
+                    {
+                      id: 'reminder',
+                      label: 'Aviso',
+                      activeClass: 'bg-[var(--sig-ok-bg)] text-[var(--sig-ok)] border-[rgba(46,107,70,0.45)]',
+                    },
                   ].map((t) => (
                     <button
                       key={t.id}
                       type="button"
                       onClick={() => setType(t.id as CalendarEventType)}
-                      className={`py-2 px-3 text-xs font-semibold rounded-[3px] border transition-colors cursor-pointer ${
+                      className={`py-2 px-3 text-xs font-semibold rounded-[2px] border transition-colors cursor-pointer ${
                         type === t.id
                           ? t.activeClass
                           : 'bg-[var(--bg-inset)] border-[var(--rule-hairline)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -310,33 +299,39 @@ export default function AddEventModal({
                 </div>
               </div>
 
-              {/* Título */}
               <div>
-                <label className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--ink-muted)] block mb-1.5">
-                  Título del Evento <span className="text-[var(--sig-danger)]">*</span>
+                <label
+                  htmlFor="modal-event-title"
+                  className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1.5"
+                >
+                  Título <span className="text-[var(--sig-danger)]">*</span>
                 </label>
                 <input
+                  id="modal-event-title"
                   type="text"
                   required
                   maxLength={100}
-                  placeholder="Ej. Examen Tema 2 o Entrega Práctica 1"
+                  placeholder="Ej. Parcial Jetpack Compose / Entrega API REST"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs sm:text-sm text-[var(--ink-primary)] placeholder-[var(--ink-muted)] focus:outline-none focus:border-[var(--sig-active)]"
+                  className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[2px] px-3 py-2 text-xs sm:text-sm text-[var(--ink-primary)] placeholder-[var(--ink-muted)] focus:outline-none focus:border-[var(--sig-active)]"
                 />
               </div>
 
-              {/* Módulo */}
               <div>
-                <label className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--ink-muted)] mb-1.5 flex items-center gap-1.5">
-                  <BookOpen size={12} className="text-[var(--sig-active)]" /> Módulo / Asignatura
+                <label
+                  htmlFor="modal-event-subject"
+                  className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1.5"
+                >
+                  Módulo / Asignatura
                 </label>
                 <select
+                  id="modal-event-subject"
                   value={subjectId}
                   onChange={(e) => setSubjectId(e.target.value as SubjectId | 'general')}
-                  className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)] cursor-pointer"
+                  className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[2px] px-3 py-2 text-xs text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)] cursor-pointer"
                 >
-                  <option value="general">Aviso General (Todo el curso DM2A)</option>
+                  <option value="general">Aviso general (todo el curso DM2A)</option>
                   {SUBJECT_MODULES.map((mod) => (
                     <option key={mod.id} value={mod.id}>
                       [{mod.code}] {mod.name}
@@ -345,76 +340,83 @@ export default function AddEventModal({
                 </select>
               </div>
 
-              {/* Fecha y Hora */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--ink-muted)] mb-1.5 flex items-center gap-1.5">
-                    <Calendar size={12} className="text-[var(--sig-active)]" /> Fecha <span className="text-[var(--sig-danger)]">*</span>
+                  <label
+                    htmlFor="modal-event-date"
+                    className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1.5"
+                  >
+                    Fecha <span className="text-[var(--sig-danger)]">*</span>
                   </label>
-                  <DatePicker value={date} onChange={setDate} />
+                  <DatePicker id="modal-event-date" value={date} onChange={setDate} />
                 </div>
 
                 <div>
-                  <label className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--ink-muted)] mb-1.5 flex items-center gap-1.5">
-                    <Clock size={12} className="text-[var(--sig-active)]" /> Hora Límite (opcional)
+                  <label
+                    htmlFor="modal-event-time"
+                    className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1.5"
+                  >
+                    Hora límite (opcional)
                   </label>
                   <input
+                    id="modal-event-time"
                     type="time"
                     value={time}
                     onChange={(e) => setTime(e.target.value)}
-                    className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs font-mono-tabular text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)] cursor-pointer"
+                    className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[2px] px-3 py-2 text-xs font-mono-tabular text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)] cursor-pointer"
                   />
                 </div>
               </div>
 
-              {/* Detalles */}
               <div>
-                <label className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--ink-muted)] block mb-1.5">
-                  Temario o Detalles (opcional)
+                <label
+                  htmlFor="modal-event-description"
+                  className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1.5"
+                >
+                  Temario o detalles (opcional)
                 </label>
                 <textarea
+                  id="modal-event-description"
                   rows={3}
-                  placeholder="Temas que entran, formato de entrega, enlace a repositorio o apuntes..."
+                  placeholder="Temas incluidos, aula, formato de entrega..."
                   value={description}
                   maxLength={500}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] px-3 py-2 text-xs text-[var(--ink-primary)] placeholder-[var(--ink-muted)] focus:outline-none focus:border-[var(--sig-active)] resize-none"
+                  className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[2px] px-3 py-2 text-xs text-[var(--ink-primary)] placeholder-[var(--ink-muted)] focus:outline-none focus:border-[var(--sig-active)] resize-none"
                 />
               </div>
 
-              {/* Checkbox Oficial */}
-              <label className="flex items-center gap-3 p-3 rounded-[3px] bg-[var(--sig-event-bg)] border border-[rgba(251,191,36,0.3)] cursor-pointer">
+              <label className="flex items-start gap-3 p-3 rounded-[2px] bg-[var(--bg-inset)] border border-[var(--rule-medium)] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={isOfficial}
                   onChange={(e) => setIsOfficial(e.target.checked)}
-                  className="w-4 h-4 accent-[var(--sig-active)] cursor-pointer"
+                  className="mt-0.5 w-4 h-4 accent-[var(--sig-active)] cursor-pointer"
                 />
                 <div className="flex flex-col">
-                  <span className="text-xs font-semibold text-[var(--ink-primary)] inline-flex items-center gap-1.5">
-                    <Star size={12} className="text-[var(--sig-event)]" /> Marcar como Evento Oficial DM2A
+                  <span className="text-xs font-semibold text-[var(--ink-primary)]">
+                    Marcar como evento oficial de DM2A
                   </span>
-                  <span className="text-[11px] text-[var(--ink-secondary)]">
-                    Destacará con distintivo oficial en el calendario de todo el grupo.
+                  <span className="text-xs text-[var(--ink-muted)]">
+                    Se destacará en el calendario compartido de todo el grupo.
                   </span>
                 </div>
               </label>
             </div>
 
-            {/* Pie */}
-            <div className="px-5 py-3.5 border-t border-[var(--rule-hairline)] bg-[var(--bg-inset)] flex justify-end items-center gap-2.5 shrink-0">
+            <div className="px-5 py-3.5 border-t border-[var(--rule-medium)] bg-[var(--bg-inset)] flex justify-end items-center gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={onClose}
                 disabled={isPending}
-                className="px-4 py-2 rounded-[3px] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] bg-[var(--bg-elevated)] border border-[var(--rule-medium)] transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-[2px] text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] bg-[var(--bg-panel)] border border-[var(--rule-medium)] transition-colors cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={isPending}
-                className="px-5 py-2 rounded-[3px] bg-[var(--sig-active)] hover:bg-[#4adeaa] text-[#05140e] text-xs font-bold transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 rounded-[2px] bg-[var(--sig-active)] hover:bg-[var(--sig-active-hover)] text-[var(--sig-active-ink)] text-xs font-bold transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
               >
                 {isPending ? (
                   <>
@@ -424,7 +426,7 @@ export default function AddEventModal({
                 ) : (
                   <>
                     {isEditing ? <Pencil size={14} /> : <Send size={14} />}
-                    {isEditing ? 'Guardar Cambios' : 'Publicar en el Calendario'}
+                    {isEditing ? 'Guardar cambios' : 'Publicar en calendario'}
                   </>
                 )}
               </button>

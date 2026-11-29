@@ -2,16 +2,14 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { AcademicEvent, CalendarEventType } from '@/types/calendar';
-import { SUBJECT_MAP } from '@/data/scheduleData';
+import { SubjectId } from '@/types/schedule';
+import { SUBJECT_MODULES, SUBJECT_MAP } from '@/data/scheduleData';
 import {
   ChevronLeft,
   ChevronRight,
   Plus,
   Clock,
   Trash2,
-  Calendar as CalendarIcon,
-  Star,
-  User,
   Pencil,
   Check,
   ArrowUpRight,
@@ -26,6 +24,8 @@ import { toast } from 'sonner';
 
 interface CalendarMonthViewProps {
   events: AcademicEvent[];
+  activeSubjectFilter?: 'all' | SubjectId;
+  onSelectSubjectFilter?: (subjectId: 'all' | SubjectId) => void;
   onRefresh?: () => void;
   isAdmin?: boolean;
   isLoading?: boolean;
@@ -64,14 +64,22 @@ function getTodayStr(): string {
 function formatReadableDate(dateStr: string): string {
   const [y, m, d] = dateStr.split('-').map(Number);
   const dt = new Date(y, m - 1, d);
-  return dt.toLocaleDateString('es-ES', {
+  const formatted = dt.toLocaleDateString('es-ES', {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
   });
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
-function getRelativeDayBadge(dateStr: string) {
+function formatShortDate(dateStr: string): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  if (!y || !m || !d) return dateStr;
+  const dt = new Date(y, m - 1, d);
+  return dt.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+}
+
+function getRelativeDayLabel(dateStr: string): { label: string; cls: string } {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -79,33 +87,18 @@ function getRelativeDayBadge(dateStr: string) {
   const diffDays = Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
 
   if (diffDays === 0) {
-    return {
-      label: 'HOY',
-      cls: 'bg-[var(--sig-active)] text-[#05140e] border-[var(--sig-active)] font-bold',
-    };
+    return { label: 'Hoy', cls: 'text-[var(--sig-active)] font-bold' };
   }
   if (diffDays === 1) {
-    return {
-      label: 'Mañana',
-      cls: 'bg-[var(--sig-warn-bg)] text-[var(--sig-warn)] border-[rgba(245,158,11,0.4)]',
-    };
+    return { label: 'Mañana', cls: 'text-[var(--sig-warn)] font-bold' };
   }
   if (diffDays > 1 && diffDays <= 7) {
-    return {
-      label: `En ${diffDays} días`,
-      cls: 'bg-[var(--sig-event-bg)] text-[var(--sig-event)] border-[rgba(251,191,36,0.35)]',
-    };
+    return { label: `En ${diffDays} días`, cls: 'text-[var(--sig-event)] font-semibold' };
   }
   if (diffDays > 7) {
-    return {
-      label: `En ${diffDays} días`,
-      cls: 'bg-[var(--bg-inset)] text-[var(--ink-secondary)] border-[var(--rule-medium)]',
-    };
+    return { label: `En ${diffDays} días`, cls: 'text-[var(--ink-secondary)]' };
   }
-  return {
-    label: `Hace ${Math.abs(diffDays)}d`,
-    cls: 'bg-[var(--bg-inset)] text-[var(--ink-muted)] border-[var(--rule-hairline)]',
-  };
+  return { label: `Hace ${Math.abs(diffDays)}d`, cls: 'text-[var(--ink-muted)]' };
 }
 
 function getEventTypeMeta(type: CalendarEventType) {
@@ -113,47 +106,42 @@ function getEventTypeMeta(type: CalendarEventType) {
     case 'exam':
       return {
         label: 'Examen',
-        short: 'EXA',
-        dot: 'bg-[#f87171]',
-        bar: 'bg-[#f87171]',
-        badge: 'bg-[rgba(248,113,113,0.14)] text-[#fca5a5] border-[rgba(248,113,113,0.38)]',
+        dot: 'bg-[var(--sig-danger)]',
+        text: 'text-[var(--sig-danger)]',
       };
     case 'assignment':
       return {
         label: 'Tarea',
-        short: 'TAR',
-        dot: 'bg-[#38bdf8]',
-        bar: 'bg-[#38bdf8]',
-        badge: 'bg-[rgba(56,189,248,0.14)] text-[#7dd3fc] border-[rgba(56,189,248,0.38)]',
+        dot: 'bg-[var(--sig-task)]',
+        text: 'text-[var(--sig-task)]',
       };
     case 'project':
       return {
         label: 'Proyecto',
-        short: 'PRY',
-        dot: 'bg-[#fbbf24]',
-        bar: 'bg-[#fbbf24]',
-        badge: 'bg-[rgba(251,191,36,0.14)] text-[#fde68a] border-[rgba(251,191,36,0.38)]',
+        dot: 'bg-[var(--sig-event)]',
+        text: 'text-[var(--sig-event)]',
       };
     case 'reminder':
       return {
         label: 'Aviso',
-        short: 'AVI',
-        dot: 'bg-[var(--sig-active)]',
-        bar: 'bg-[var(--sig-active)]',
-        badge: 'bg-[var(--sig-active-bg)] text-[var(--sig-active)] border-[rgba(52,211,153,0.38)]',
+        dot: 'bg-[var(--sig-ok)]',
+        text: 'text-[var(--sig-ok)]',
       };
   }
 }
 
 export default function CalendarMonthView({
   events,
+  activeSubjectFilter,
+  onSelectSubjectFilter,
   onRefresh,
   isAdmin = false,
   isLoading = false,
 }: CalendarMonthViewProps) {
-  const [currentDate, setCurrentDate] = useState(new Date());
-  const [selectedDateStr, setSelectedDateStr] = useState<string>(getTodayStr());
+  const [currentDate, setCurrentDate] = useState(() => new Date());
+  const [selectedDateStr, setSelectedDateStr] = useState<string>(() => getTodayStr());
   const [filterType, setFilterType] = useState<'all' | CalendarEventType>('all');
+  const [localSubjectFilter, setLocalSubjectFilter] = useState<'all' | SubjectId>('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<AcademicEvent | null>(null);
   const [draggedEvent, setDraggedEvent] = useState<AcademicEvent | null>(null);
@@ -163,6 +151,15 @@ export default function CalendarMonthView({
   useEffect(() => {
     setLocalEvents(events);
   }, [events]);
+
+  const effectiveSubjectFilter = activeSubjectFilter ?? localSubjectFilter;
+  const setEffectiveSubjectFilter = (id: 'all' | SubjectId) => {
+    if (onSelectSubjectFilter) {
+      onSelectSubjectFilter(id);
+    } else {
+      setLocalSubjectFilter(id);
+    }
+  };
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -220,40 +217,62 @@ export default function CalendarMonthView({
     return cells;
   }, [year, month]);
 
+  const filteredEvents = useMemo(() => {
+    return localEvents.filter((ev) => {
+      if (filterType !== 'all' && ev.type !== filterType) return false;
+      if (
+        effectiveSubjectFilter !== 'all' &&
+        ev.subjectId !== effectiveSubjectFilter &&
+        ev.subjectId !== 'general'
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [localEvents, filterType, effectiveSubjectFilter]);
+
   const eventsByDate = useMemo(() => {
     const map: Record<string, AcademicEvent[]> = {};
-    for (const ev of localEvents) {
-      if (filterType !== 'all' && ev.type !== filterType) continue;
+    for (const ev of filteredEvents) {
       if (!map[ev.date]) map[ev.date] = [];
       map[ev.date].push(ev);
     }
     return map;
-  }, [localEvents, filterType]);
+  }, [filteredEvents]);
 
   const selectedDayEvents = useMemo(
     () => eventsByDate[selectedDateStr] || [],
     [eventsByDate, selectedDateStr]
   );
 
-  // Resumen del mes visible y próximos eventos para cuando el día seleccionado está libre
   const monthSummary = useMemo(() => {
     const prefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
-    const inMonth = localEvents.filter((e) => e.date.startsWith(prefix));
+    const inMonth = localEvents.filter((e) => {
+      if (!e.date.startsWith(prefix)) return false;
+      if (
+        effectiveSubjectFilter !== 'all' &&
+        e.subjectId !== effectiveSubjectFilter &&
+        e.subjectId !== 'general'
+      ) {
+        return false;
+      }
+      return true;
+    });
     return {
       total: inMonth.length,
       exams: inMonth.filter((e) => e.type === 'exam').length,
       assignments: inMonth.filter((e) => e.type === 'assignment').length,
       projects: inMonth.filter((e) => e.type === 'project').length,
+      items: inMonth.filter((e) => filterType === 'all' || e.type === filterType),
     };
-  }, [localEvents, year, month]);
+  }, [localEvents, year, month, effectiveSubjectFilter, filterType]);
 
   const upcomingList = useMemo(() => {
-    return localEvents
+    return filteredEvents
       .filter((e) => e.date >= todayStr && !e.completed)
-      .filter((e) => filterType === 'all' || e.type === filterType)
       .sort((a, b) => a.date.localeCompare(b.date))
-      .slice(0, 5);
-  }, [localEvents, todayStr, filterType]);
+      .slice(0, 6);
+  }, [filteredEvents, todayStr]);
 
   const handleDelete = (id: string, title: string) => {
     toast(`¿Eliminar "${title}"?`, {
@@ -269,7 +288,7 @@ export default function CalendarMonthView({
             toast.error('Error al eliminar', { description: res.error });
             return;
           }
-          toast.success('Evento eliminado correctamente');
+          toast.success('Evento eliminado');
           if (onRefresh) onRefresh();
         },
       },
@@ -296,7 +315,6 @@ export default function CalendarMonthView({
     if (ev.date === targetDateStr) return;
     const previousDate = ev.date;
 
-    // Actualización optimista inmediata (0 ms de espera visual y sin skeletons)
     setLocalEvents((prev) =>
       prev.map((item) => (item.id === ev.id ? { ...item, date: targetDateStr } : item))
     );
@@ -337,19 +355,176 @@ export default function CalendarMonthView({
     if (onRefresh) onRefresh();
   };
 
-  const selectedBadge = getRelativeDayBadge(selectedDateStr);
+  const selectedRel = getRelativeDayLabel(selectedDateStr);
+  const isFiltered = filterType !== 'all' || effectiveSubjectFilter !== 'all';
+  const filterTitleMap: Record<'all' | CalendarEventType, string> = {
+    all: 'Eventos',
+    exam: 'Exámenes',
+    assignment: 'Tareas',
+    project: 'Proyectos',
+    reminder: 'Avisos',
+  };
+  const filteredSortedAll = useMemo(() => {
+    const upcoming = filteredEvents
+      .filter((e) => e.date >= todayStr)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const past = filteredEvents
+      .filter((e) => e.date < todayStr)
+      .sort((a, b) => b.date.localeCompare(a.date));
+    return [...upcoming, ...past];
+  }, [filteredEvents, todayStr]);
+
+  const sortedMonthFiltered = useMemo(() => {
+    const upcoming = monthSummary.items
+      .filter((e) => e.date >= todayStr)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const past = monthSummary.items
+      .filter((e) => e.date < todayStr)
+      .sort((a, b) => b.date.localeCompare(a.date));
+    return [...upcoming, ...past];
+  }, [monthSummary.items, todayStr]);
+
+  const directListItems = isFiltered
+    ? sortedMonthFiltered.length > 0
+      ? sortedMonthFiltered
+      : filteredSortedAll
+    : upcomingList.length > 0
+    ? upcomingList
+    : sortedMonthFiltered.slice(0, 6);
+  const directListHeading = isFiltered
+    ? monthSummary.items.length > 0
+      ? `${filterTitleMap[filterType]} en ${MONTH_NAMES[month]} (${monthSummary.items.length})`
+      : `${filterTitleMap[filterType]} del curso (${filteredSortedAll.length})`
+    : upcomingList.length > 0
+    ? 'Próximas fechas del curso'
+    : `Eventos de ${MONTH_NAMES[month]}`;
+
+  const monthSummaryBlock = (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between text-xs">
+        <span className="font-bold text-[var(--ink-primary)]">
+          Resumen de {MONTH_NAMES[month]}
+        </span>
+        <span className="font-mono-tabular text-[var(--ink-muted)]">
+          {monthSummary.total} en total
+        </span>
+      </div>
+      <div className="grid grid-cols-3 divide-x divide-[var(--rule-medium)] border-y border-[var(--rule-medium)] bg-[var(--bg-panel)]">
+        <button
+          type="button"
+          onClick={() => setFilterType(filterType === 'exam' ? 'all' : 'exam')}
+          className={`px-3 py-2 text-left transition-colors cursor-pointer ${
+            filterType === 'exam' ? 'bg-[var(--sig-active-bg)]' : 'hover:bg-[var(--bg-elevated)]'
+          }`}
+        >
+          <span className="block text-xs text-[var(--sig-danger)] font-semibold">
+            Exámenes
+          </span>
+          <span className="font-mono-tabular text-base font-bold text-[var(--ink-primary)]">
+            {monthSummary.exams}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setFilterType(filterType === 'assignment' ? 'all' : 'assignment')}
+          className={`px-3 py-2 text-left transition-colors cursor-pointer ${
+            filterType === 'assignment' ? 'bg-[var(--sig-active-bg)]' : 'hover:bg-[var(--bg-elevated)]'
+          }`}
+        >
+          <span className="block text-xs text-[var(--sig-task)] font-semibold">
+            Tareas
+          </span>
+          <span className="font-mono-tabular text-base font-bold text-[var(--ink-primary)]">
+            {monthSummary.assignments}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setFilterType(filterType === 'project' ? 'all' : 'project')}
+          className={`px-3 py-2 text-left transition-colors cursor-pointer ${
+            filterType === 'project' ? 'bg-[var(--sig-active-bg)]' : 'hover:bg-[var(--bg-elevated)]'
+          }`}
+        >
+          <span className="block text-xs text-[var(--sig-event)] font-semibold">
+            Proyectos
+          </span>
+          <span className="font-mono-tabular text-base font-bold text-[var(--ink-primary)]">
+            {monthSummary.projects}
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+
+  const directListBlock = (
+    <div className="flex flex-col gap-2">
+      <span className="text-xs font-bold text-[var(--ink-primary)]">
+        {directListHeading}
+      </span>
+
+      {directListItems.length === 0 ? (
+        <p className="text-xs text-[var(--ink-muted)] m-0">
+          No hay eventos que coincidan con este filtro.
+        </p>
+      ) : (
+        <ul className="divide-y divide-[var(--rule-hairline)] border-y border-[var(--rule-hairline)] m-0 p-0 list-none">
+          {directListItems.map((ev) => {
+            const meta = getEventTypeMeta(ev.type);
+            const subject = ev.subjectId !== 'general' ? SUBJECT_MAP[ev.subjectId] : null;
+            const rel = getRelativeDayLabel(ev.date);
+
+            return (
+              <li key={ev.id}>
+                <button
+                  type="button"
+                  onClick={() => handleJumpToDate(ev.date)}
+                  className="w-full text-left py-2 px-1.5 rounded-[2px] hover:bg-[var(--bg-elevated)] transition-colors duration-100 cursor-pointer flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${meta.dot}`}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0">
+                      <div
+                        className={`text-xs font-semibold truncate ${
+                          ev.completed ? 'text-[var(--ink-secondary)]' : 'text-[var(--ink-primary)]'
+                        }`}
+                      >
+                        {ev.title}
+                      </div>
+                      <div className="font-mono-tabular text-[11px] text-[var(--ink-muted)]">
+                        {subject ? subject.code : 'DM2A'} · {meta.label} · {formatShortDate(ev.date)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className={`font-mono-tabular text-[11px] ${rel.cls}`}>
+                      {rel.label}
+                    </span>
+                    <ArrowUpRight size={13} className="text-[var(--ink-muted)]" />
+                  </div>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
 
   return (
     <div className="w-full flex flex-col gap-4">
-      {/* Barra de control superior */}
-      <div className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] px-4 py-3.5 sm:px-5 rounded-[4px] flex flex-wrap justify-between items-center gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex items-center bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[3px] p-0.5">
+      {/* Barra superior sin cajas envolventes */}
+      <div className="pb-3 border-b border-[var(--rule-medium)] flex flex-wrap justify-between items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex items-center bg-[var(--bg-panel)] border border-[var(--rule-medium)] rounded-[2px]">
             <button
               type="button"
               onClick={handlePrevMonth}
               aria-label="Mes anterior"
-              className="p-1.5 rounded-[2px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              className="p-1.5 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-elevated)] transition-colors duration-100 cursor-pointer border-r border-[var(--rule-hairline)]"
             >
               <ChevronLeft size={16} />
             </button>
@@ -357,13 +532,13 @@ export default function CalendarMonthView({
               type="button"
               onClick={handleNextMonth}
               aria-label="Mes siguiente"
-              className="p-1.5 rounded-[2px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              className="p-1.5 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-elevated)] transition-colors duration-100 cursor-pointer"
             >
               <ChevronRight size={16} />
             </button>
           </div>
 
-          <h2 className="font-display text-lg sm:text-xl font-bold text-[var(--ink-primary)] capitalize tracking-[-0.015em]">
+          <h2 className="text-lg sm:text-xl font-bold text-[var(--ink-primary)] tracking-[-0.015em]">
             {MONTH_NAMES[month]}{' '}
             <span className="font-mono-tabular text-[var(--ink-muted)] font-medium">{year}</span>
           </h2>
@@ -371,37 +546,57 @@ export default function CalendarMonthView({
           <button
             type="button"
             onClick={handleGoToday}
-            className="font-mono-tabular text-[11px] font-semibold px-2.5 py-1 rounded-[2px] bg-[var(--sig-active-bg)] text-[var(--sig-active)] border border-[rgba(52,211,153,0.4)] hover:bg-[rgba(52,211,153,0.22)] transition-colors cursor-pointer"
+            className="font-mono-tabular text-xs font-semibold px-2.5 py-1 rounded-[2px] bg-[var(--bg-panel)] border border-[var(--rule-medium)] text-[var(--sig-active)] hover:border-[var(--sig-active)] transition-colors duration-100 cursor-pointer"
           >
             Hoy
           </button>
         </div>
 
-        {/* Filtros por tipo + leyenda de color intencional */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            { id: 'all', label: 'Todos', dot: null },
-            { id: 'exam', label: 'Exámenes', dot: 'bg-[#f87171]' },
-            { id: 'assignment', label: 'Tareas', dot: 'bg-[#38bdf8]' },
-            { id: 'project', label: 'Proyectos', dot: 'bg-[#fbbf24]' },
-          ].map((f) => {
-            const active = filterType === f.id;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setFilterType(f.id as 'all' | CalendarEventType)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[3px] border transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[var(--sig-active-bg)] border-[var(--sig-active)] text-[var(--sig-active)] font-semibold'
-                    : 'bg-[var(--bg-inset)] border-[var(--rule-hairline)] text-[var(--ink-secondary)] hover:border-[var(--rule-strong)] hover:text-[var(--ink-primary)]'
-                }`}
-              >
-                {f.dot && <span className={`w-2 h-2 rounded-full ${f.dot}`} aria-hidden="true" />}
-                <span>{f.label}</span>
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Filtrar calendario por módulo"
+            value={effectiveSubjectFilter}
+            onChange={(e) => setEffectiveSubjectFilter(e.target.value as 'all' | SubjectId)}
+            className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] rounded-[2px] px-2.5 py-1.5 text-xs text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)] cursor-pointer"
+          >
+            <option value="all">Todos los módulos</option>
+            {SUBJECT_MODULES.map((mod) => (
+              <option key={mod.id} value={mod.id}>
+                {mod.code} · {mod.shortName}
+              </option>
+            ))}
+          </select>
+
+          <div className="inline-flex flex-wrap items-center gap-1">
+            {[
+              { id: 'all', label: 'Todos', dot: null },
+              { id: 'exam', label: 'Exámenes', dot: 'bg-[var(--sig-danger)]' },
+              { id: 'assignment', label: 'Tareas', dot: 'bg-[var(--sig-task)]' },
+              { id: 'project', label: 'Proyectos', dot: 'bg-[var(--sig-event)]' },
+            ].map((f) => {
+              const active = filterType === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFilterType(f.id as 'all' | CalendarEventType)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-[2px] border transition-colors duration-100 cursor-pointer ${
+                    active
+                      ? 'bg-[var(--ink-primary)] border-[var(--ink-primary)] text-[var(--bg-panel)] font-semibold'
+                      : 'bg-transparent border-[var(--rule-hairline)] text-[var(--ink-secondary)] hover:border-[var(--rule-strong)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-panel)]'
+                  }`}
+                >
+                  {f.dot && (
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${active ? 'bg-[var(--bg-panel)]' : f.dot}`}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{f.label}</span>
+                </button>
+              );
+            })}
+          </div>
 
           <button
             type="button"
@@ -409,23 +604,22 @@ export default function CalendarMonthView({
               setEditingEvent(null);
               setIsModalOpen(true);
             }}
-            className="ml-1 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[3px] bg-[var(--sig-active)] hover:bg-[#4adeaa] text-[#05140e] text-xs font-bold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] bg-[var(--sig-active)] hover:bg-[var(--sig-active-hover)] text-[var(--sig-active-ink)] text-xs font-bold transition-colors duration-100 cursor-pointer"
           >
-            <Plus size={14} strokeWidth={2.5} /> Añadir Examen / Tarea
+            <Plus size={14} strokeWidth={2.5} /> Añadir evento
           </button>
         </div>
       </div>
 
-      {/* Layout asimétrico: Cuadrícula mensual + Panel lateral interactivo */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] xl:grid-cols-[1fr_400px] gap-4 items-start">
-        {/* Cuadrícula Mensual */}
-        <div className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] p-3.5 sm:p-4 rounded-[4px]">
-          <div className="grid grid-cols-7 gap-1.5 mb-2">
+      {/* Cuadrícula mensual + Hoja lateral del día y resumen útil */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] xl:grid-cols-[1fr_400px] gap-6 items-start">
+        <div className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] rounded-[2px] overflow-hidden">
+          <div className="grid grid-cols-7 bg-[var(--bg-inset)] border-b border-[var(--rule-medium)]">
             {WEEKDAYS.map((day, idx) => (
               <div
                 key={day}
-                className={`font-mono-tabular text-[10.5px] font-semibold uppercase tracking-[0.08em] py-1.5 text-center border-b border-[var(--rule-hairline)] ${
-                  idx >= 5 ? 'text-[var(--ink-muted)]' : 'text-[var(--ink-secondary)]'
+                className={`font-mono-tabular text-xs font-bold py-2 text-center border-r last:border-r-0 border-[var(--rule-hairline)] ${
+                  idx >= 5 ? 'text-[var(--ink-muted)]' : 'text-[var(--ink-primary)]'
                 }`}
               >
                 {day}
@@ -433,26 +627,29 @@ export default function CalendarMonthView({
             ))}
           </div>
 
-          <div className="grid grid-cols-7 gap-1.5">
+          <div className="grid grid-cols-7 divide-x divide-y divide-[var(--rule-hairline)]">
             {calendarCells.map((cell) => {
               const dayEvents = eventsByDate[cell.dateStr] || [];
               const isSelected = cell.dateStr === selectedDateStr;
               const isToday = cell.dateStr === todayStr;
               const isDragOver = dragOverDateStr === cell.dateStr && draggedEvent?.date !== cell.dateStr;
-              const isFilteredDim = filterType !== 'all' && dayEvents.length === 0 && cell.isCurrentMonth;
 
               return (
-                <button
+                <div
                   key={cell.key}
-                  type="button"
-                  onClick={() => {
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSelectedDateStr(cell.dateStr)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedDateStr(cell.dateStr);
+                    }
+                  }}
+                  onDoubleClick={() => {
                     setSelectedDateStr(cell.dateStr);
                     setEditingEvent(null);
                     setIsModalOpen(true);
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    setSelectedDateStr(cell.dateStr);
                   }}
                   onDragOver={(e) => {
                     if (!isAdmin || !draggedEvent) return;
@@ -478,26 +675,21 @@ export default function CalendarMonthView({
                     setDraggedEvent(null);
                     await handleMoveEvent(moving, cell.dateStr);
                   }}
-                  title="Clic izquierdo para añadir · Clic derecho para seleccionar · Arrastra un evento para moverlo"
-                  className={`
-                    min-h-[78px] sm:min-h-[90px] p-2 rounded-[3px] border text-left transition-all duration-150 cursor-pointer flex flex-col justify-between gap-1.5 select-none
-                    ${
-                      isDragOver
-                        ? 'bg-[var(--sig-active-bg)] border-dashed border-[var(--sig-active)] ring-1 ring-inset ring-[var(--sig-active)] scale-[1.01]'
-                        : isSelected
-                        ? 'bg-[var(--sig-active-bg)] border-[var(--sig-active)] ring-1 ring-inset ring-[var(--sig-active)]'
-                        : cell.isCurrentMonth
-                        ? 'bg-[var(--bg-elevated)] border-[var(--rule-hairline)] hover:border-[var(--rule-strong)] hover:bg-[var(--bg-hover)]'
-                        : 'bg-[var(--bg-inset)] border-transparent opacity-35 hover:opacity-60'
-                    }
-                    ${isFilteredDim && !isSelected && !isDragOver ? 'opacity-45' : ''}
-                  `}
+                  className={`group min-h-[62px] sm:min-h-[98px] p-1.5 sm:p-2 text-left transition-colors duration-100 cursor-pointer flex flex-col justify-between gap-1 sm:gap-1.5 select-none ${
+                    isDragOver
+                      ? 'bg-[var(--sig-active-bg)] shadow-[inset_0_0_0_1.5px_var(--sig-active)]'
+                      : isSelected
+                      ? 'bg-[var(--sig-active-bg)] shadow-[inset_0_0_0_1.5px_var(--sig-active)]'
+                      : cell.isCurrentMonth
+                      ? 'bg-[var(--bg-panel)] hover:bg-[var(--bg-elevated)]'
+                      : 'bg-[var(--bg-inset)] hover:bg-[var(--bg-elevated)]'
+                  }`}
                 >
                   <div className="flex items-center justify-between gap-1 w-full">
                     <span
                       className={`font-mono-tabular text-xs font-bold leading-none px-1.5 py-1 rounded-[2px] ${
                         isToday
-                          ? 'bg-[var(--sig-active)] text-[#05140e]'
+                          ? 'bg-[var(--sig-active)] text-[var(--sig-active-ink)]'
                           : isSelected
                           ? 'text-[var(--sig-active)]'
                           : cell.isCurrentMonth
@@ -508,14 +700,29 @@ export default function CalendarMonthView({
                       {cell.dayNumber}
                     </span>
 
-                    {dayEvents.length > 0 && (
-                      <span className="font-mono-tabular text-[10px] font-semibold px-1.5 py-0.5 rounded-[2px] bg-[var(--bg-inset)] border border-[var(--rule-hairline)] text-[var(--ink-secondary)]">
-                        {dayEvents.length}
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1">
+                      {dayEvents.length > 0 && (
+                        <span className="font-mono-tabular text-[11px] font-semibold text-[var(--ink-muted)]">
+                          {dayEvents.length}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedDateStr(cell.dateStr);
+                          setEditingEvent(null);
+                          setIsModalOpen(true);
+                        }}
+                        aria-label={`Añadir evento el ${cell.dateStr}`}
+                        className="hidden sm:inline-flex opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 text-[var(--ink-muted)] hover:text-[var(--sig-active)] transition-opacity cursor-pointer"
+                      >
+                        <Plus size={12} />
+                      </button>
+                    </div>
                   </div>
 
-                  {/* Indicadores limpios sin cortes de texto torpes */}
+                  {/* Móvil: puntos semánticos limpios sin texto partido; Escritorio: texto inline legible sin tachaduras */}
                   {isLoading ? (
                     <div className="flex flex-col gap-1 w-full">
                       {cell.isCurrentMonth && cell.dayNumber % 5 === 0 && (
@@ -523,86 +730,91 @@ export default function CalendarMonthView({
                       )}
                     </div>
                   ) : dayEvents.length > 0 ? (
-                    <div className="flex flex-col gap-1 w-full">
-                      {dayEvents.slice(0, 2).map((ev) => {
-                        const meta = getEventTypeMeta(ev.type);
-                        const subject = ev.subjectId !== 'general' ? SUBJECT_MAP[ev.subjectId] : null;
-                        return (
-                          <div
-                            key={ev.id}
-                            draggable={isAdmin}
-                            onDragStart={(e) => {
-                              if (!isAdmin) return;
-                              e.stopPropagation();
-                              setDraggedEvent(ev);
-                              e.dataTransfer.effectAllowed = 'move';
-                              e.dataTransfer.setData('text/plain', ev.id);
-                            }}
-                            onDragEnd={() => {
-                              setDraggedEvent(null);
-                              setDragOverDateStr(null);
-                            }}
-                            onClick={(e) => {
-                              // Evitar abrir el modal si el usuario solo está haciendo clic/arrastrando una ficha
-                              if (isAdmin) {
+                    <>
+                      <div className="flex sm:hidden flex-wrap items-center gap-1 pt-0.5">
+                        {dayEvents.slice(0, 4).map((ev) => {
+                          const meta = getEventTypeMeta(ev.type);
+                          return (
+                            <span
+                              key={ev.id}
+                              className={`w-2 h-2 rounded-full ${
+                                ev.completed ? 'opacity-65' : ''
+                              } ${meta.dot}`}
+                              aria-hidden="true"
+                            />
+                          );
+                        })}
+                      </div>
+
+                      <div className="hidden sm:flex flex-col gap-1 w-full">
+                        {dayEvents.slice(0, 2).map((ev) => {
+                          const meta = getEventTypeMeta(ev.type);
+                          const subject = ev.subjectId !== 'general' ? SUBJECT_MAP[ev.subjectId] : null;
+                          return (
+                            <div
+                              key={ev.id}
+                              draggable={isAdmin}
+                              onDragStart={(e) => {
+                                if (!isAdmin) return;
                                 e.stopPropagation();
-                                setSelectedDateStr(cell.dateStr);
-                              }
-                            }}
-                            title={isAdmin ? `${ev.title} (arrastra a otro día para mover)` : ev.title}
-                            className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded-[2px] border text-[10px] font-mono-tabular leading-tight ${meta.badge} ${
-                              ev.completed ? 'opacity-50 line-through' : ''
-                            } ${isAdmin ? 'cursor-grab active:cursor-grabbing' : ''} ${
-                              draggedEvent?.id === ev.id ? 'opacity-40' : ''
-                            }`}
-                          >
-                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${meta.dot}`} />
-                            <span className="font-semibold truncate">
-                              {subject ? subject.code : meta.short}
-                            </span>
-                            <span className="hidden xl:inline text-[9.5px] opacity-80 shrink-0">
-                              · {meta.short}
-                            </span>
-                          </div>
-                        );
-                      })}
-                      {dayEvents.length > 2 && (
-                        <span className="font-mono-tabular text-[9.5px] text-[var(--ink-muted)] px-1">
-                          +{dayEvents.length - 2} más
-                        </span>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="h-2" />
-                  )}
-                </button>
+                                setDraggedEvent(ev);
+                                e.dataTransfer.effectAllowed = 'move';
+                                e.dataTransfer.setData('text/plain', ev.id);
+                              }}
+                              onDragEnd={() => {
+                                setDraggedEvent(null);
+                                setDragOverDateStr(null);
+                              }}
+                              title={ev.title}
+                              className={`block text-[11.5px] leading-[1.28] line-clamp-2 ${
+                                ev.completed
+                                  ? 'text-[var(--ink-secondary)]'
+                                  : 'text-[var(--ink-primary)]'
+                              } ${isAdmin ? 'cursor-grab active:cursor-grabbing' : ''} ${
+                                draggedEvent?.id === ev.id ? 'opacity-40' : ''
+                              }`}
+                            >
+                              <span
+                                className={`inline-block w-1.5 h-1.5 rounded-full mr-1.5 align-middle ${meta.dot}`}
+                                aria-hidden="true"
+                              />
+                              <strong className="font-mono-tabular font-bold text-[var(--ink-primary)]">
+                                {subject ? subject.code : meta.label}
+                              </strong>{' '}
+                              <span className="text-[var(--ink-secondary)]">{ev.title}</span>
+                            </div>
+                          );
+                        })}
+                        {dayEvents.length > 2 && (
+                          <span className="font-mono-tabular text-[11px] font-semibold text-[var(--sig-active)]">
+                            +{dayEvents.length - 2} más
+                          </span>
+                        )}
+                      </div>
+                    </>
+                  ) : null}
+                </div>
               );
             })}
           </div>
         </div>
 
-        {/* Panel lateral derecho: Detalle del día o Resumen + Próximos */}
+        {/* Columna derecha abierta (sin caja envolvente): detalle del día + listado directo */}
         <aside
-          aria-label="Detalle del día seleccionado"
-          className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] rounded-[4px] flex flex-col overflow-hidden"
+          aria-label="Agenda del día seleccionado"
+          className="flex flex-col gap-5 lg:border-l lg:border-[var(--rule-medium)] lg:pl-6"
         >
-          {/* Cabecera del día seleccionado */}
-          <div className="px-4 py-3.5 bg-[var(--bg-inset)] border-b border-[var(--rule-medium)] flex items-start justify-between gap-2">
+          <div className="pb-2.5 border-b border-[var(--ink-primary)] flex items-start justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2 mb-1">
-                <span className="font-mono-tabular text-[10px] tracking-[0.08em] uppercase text-[var(--ink-muted)]">
-                  DÍA SELECCIONADO
-                </span>
-                <span
-                  className={`font-mono-tabular text-[10px] px-1.5 py-0.2 rounded-[2px] border ${selectedBadge.cls}`}
-                >
-                  {selectedBadge.label}
-                </span>
-              </div>
-              <h3 className="font-display text-base font-semibold text-[var(--ink-primary)] capitalize flex items-center gap-2">
-                <CalendarIcon size={15} className="text-[var(--sig-active)] shrink-0" />
-                <span>{formatReadableDate(selectedDateStr)}</span>
+              <h3 className="text-base font-bold text-[var(--ink-primary)]">
+                {formatReadableDate(selectedDateStr)}
               </h3>
+              <p className={`text-xs mt-0.5 font-mono-tabular ${selectedRel.cls}`}>
+                {selectedRel.label} ·{' '}
+                {selectedDayEvents.length === 0
+                  ? 'Sin eventos anotados'
+                  : `${selectedDayEvents.length} anotado${selectedDayEvents.length === 1 ? '' : 's'}`}
+              </p>
             </div>
 
             <button
@@ -611,270 +823,169 @@ export default function CalendarMonthView({
                 setEditingEvent(null);
                 setIsModalOpen(true);
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[3px] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--rule-medium)] hover:border-[var(--sig-active)] text-[11px] font-semibold text-[var(--ink-primary)] transition-colors cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-panel)] hover:bg-[var(--bg-elevated)] border border-[var(--rule-medium)] hover:border-[var(--rule-strong)] text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-100 cursor-pointer shrink-0"
             >
-              <Plus size={13} /> Añadir
+              <Plus size={13} /> Anotar
             </button>
           </div>
 
-          <div className="p-4 flex flex-col gap-4">
-            {isLoading ? (
-              <div className="flex flex-col gap-3" aria-busy="true">
-                <span className="tech-skeleton h-9 w-full block" />
-                <div className="grid grid-cols-3 gap-2">
-                  {[0, 1, 2].map((i) => (
-                    <span key={i} className="tech-skeleton h-12 w-full block" />
-                  ))}
-                </div>
-                <span className="tech-skeleton h-3 w-36 block mt-1" />
-                {[0, 1, 2].map((i) => (
-                  <span key={i} className="tech-skeleton h-14 w-full block" />
-                ))}
-              </div>
-            ) : selectedDayEvents.length > 0 ? (
-              <div className="flex flex-col gap-2.5 max-h-[480px] overflow-y-auto pr-0.5">
-                {selectedDayEvents.map((ev) => {
-                  const meta = getEventTypeMeta(ev.type);
-                  const subject = ev.subjectId !== 'general' ? SUBJECT_MAP[ev.subjectId] : null;
+          {isLoading ? (
+            <div className="flex flex-col gap-3" aria-busy="true">
+              <span className="tech-skeleton h-9 w-full block" />
+              <span className="tech-skeleton h-16 w-full block" />
+            </div>
+          ) : selectedDayEvents.length > 0 ? (
+            <div className="divide-y divide-[var(--rule-hairline)] border-b border-[var(--rule-medium)]">
+              {selectedDayEvents.map((ev) => {
+                const meta = getEventTypeMeta(ev.type);
+                const subject = ev.subjectId !== 'general' ? SUBJECT_MAP[ev.subjectId] : null;
 
-                  return (
-                    <div
-                      key={ev.id}
-                      draggable={isAdmin}
-                      onDragStart={(e) => {
-                        if (!isAdmin) return;
-                        setDraggedEvent(ev);
-                        e.dataTransfer.effectAllowed = 'move';
-                        e.dataTransfer.setData('text/plain', ev.id);
-                      }}
-                      onDragEnd={() => {
-                        setDraggedEvent(null);
-                        setDragOverDateStr(null);
-                      }}
-                      className={`p-3 rounded-[3px] bg-[var(--bg-elevated)] border border-[var(--rule-hairline)] flex flex-col gap-2 transition-colors ${
-                        ev.completed ? 'opacity-55' : ''
-                      } ${isAdmin ? 'cursor-grab active:cursor-grabbing' : ''} ${
-                        draggedEvent?.id === ev.id ? 'opacity-45' : ''
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`font-mono-tabular text-[10px] font-semibold px-1.5 py-0.5 rounded-[2px] border ${meta.badge}`}
-                          >
-                            {meta.label.toUpperCase()}
+                return (
+                  <div
+                    key={ev.id}
+                    draggable={isAdmin}
+                    onDragStart={(e) => {
+                      if (!isAdmin) return;
+                      setDraggedEvent(ev);
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', ev.id);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedEvent(null);
+                      setDragOverDateStr(null);
+                    }}
+                    className={`py-3 flex flex-col gap-1.5 transition-colors ${
+                      ev.completed ? 'opacity-65' : ''
+                    } ${isAdmin ? 'cursor-grab active:cursor-grabbing' : ''} ${
+                      draggedEvent?.id === ev.id ? 'opacity-45' : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`inline-flex items-center gap-1.5 font-bold ${meta.text}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${meta.dot}`} aria-hidden="true" />
+                          {meta.label}
+                        </span>
+                        <span className="font-mono-tabular font-bold text-[var(--ink-primary)]">
+                          {subject ? subject.code : 'DM2A'}
+                        </span>
+                        {ev.isOfficial && (
+                          <span className="font-mono-tabular text-[11px] font-semibold text-[var(--sig-event)]">
+                            · Oficial
                           </span>
-                          {subject && (
-                            <span className="font-mono-tabular text-[10.5px] font-semibold px-1.5 py-0.5 rounded-[2px] bg-[var(--bg-inset)] border border-[var(--rule-medium)] text-[var(--ink-primary)]">
-                              {subject.code}
-                            </span>
-                          )}
-                          {ev.isOfficial && (
-                            <span className="font-mono-tabular text-[10px] px-1.5 py-0.5 rounded-[2px] bg-[var(--sig-event-bg)] text-[var(--sig-event)] border border-[rgba(251,191,36,0.3)] inline-flex items-center gap-1">
-                              <Star size={10} /> Oficial
-                            </span>
-                          )}
-                        </div>
-
-                        {isAdmin && (
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingEvent(ev);
-                                setIsModalOpen(true);
-                              }}
-                              className="p-1 text-[var(--ink-muted)] hover:text-[var(--sig-active)] transition-colors cursor-pointer"
-                              title="Editar evento"
-                            >
-                              <Pencil size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(ev.id, ev.title)}
-                              className="p-1 text-[var(--ink-muted)] hover:text-[var(--sig-danger)] transition-colors cursor-pointer"
-                              title="Eliminar evento"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
                         )}
                       </div>
 
-                      <div>
-                        <h4
-                          className={`text-[13.5px] font-semibold text-[var(--ink-primary)] leading-snug ${
-                            ev.completed ? 'line-through' : ''
+                      {isAdmin && (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingEvent(ev);
+                              setIsModalOpen(true);
+                            }}
+                            className="p-1 text-[var(--ink-muted)] hover:text-[var(--sig-active)] transition-colors cursor-pointer"
+                            title="Editar evento"
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(ev.id, ev.title)}
+                            className="p-1 text-[var(--ink-muted)] hover:text-[var(--sig-danger)] transition-colors cursor-pointer"
+                            title="Eliminar evento"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <h4 className="text-sm font-bold text-[var(--ink-primary)] leading-snug">
+                        {ev.title}
+                      </h4>
+                      {subject && (
+                        <span className="text-xs text-[var(--ink-secondary)]">
+                          {subject.name}
+                        </span>
+                      )}
+                    </div>
+
+                    {ev.description && (
+                      <p className="text-xs text-[var(--ink-secondary)] leading-relaxed m-0">
+                        {ev.description}
+                      </p>
+                    )}
+
+                    <div className="flex items-center justify-between gap-2 pt-1 text-xs text-[var(--ink-muted)]">
+                      <div className="flex items-center gap-2.5 font-mono-tabular">
+                        {ev.time && (
+                          <span className="inline-flex items-center gap-1 text-[var(--ink-secondary)]">
+                            <Clock size={12} /> {ev.time}
+                          </span>
+                        )}
+                        <span className="truncate max-w-[160px]">
+                          {ev.authorName || 'Grupo DM2A'}
+                        </span>
+                      </div>
+
+                      {isAdmin ? (
+                        <button
+                          type="button"
+                          onClick={() => handleToggle(ev.id)}
+                          className={`inline-flex items-center gap-1 font-mono-tabular text-xs font-semibold px-2 py-0.5 rounded-[2px] border transition-colors cursor-pointer ${
+                            ev.completed
+                              ? 'bg-[var(--sig-ok-bg)] text-[var(--sig-ok)] border-[rgba(46,107,70,0.4)]'
+                              : 'bg-[var(--bg-panel)] text-[var(--ink-secondary)] border-[var(--rule-medium)] hover:text-[var(--ink-primary)]'
                           }`}
                         >
-                          {ev.title}
-                        </h4>
-                        {subject && (
-                          <span className="text-[11.5px] text-[var(--ink-secondary)]">
-                            {subject.name}
-                          </span>
-                        )}
-                      </div>
-
-                      {ev.description && (
-                        <p className="text-xs text-[var(--ink-secondary)] leading-relaxed bg-[var(--bg-inset)] px-2.5 py-2 rounded-[2px] border border-[var(--rule-hairline)]">
-                          {ev.description}
-                        </p>
+                          <Check size={12} />
+                          {ev.completed ? 'Hecho' : 'Completar'}
+                        </button>
+                      ) : (
+                        <span
+                          className={`font-mono-tabular text-xs font-semibold ${
+                            ev.completed ? 'text-[var(--sig-ok)]' : 'text-[var(--ink-muted)]'
+                          }`}
+                        >
+                          {ev.completed ? 'Completado' : 'Pendiente'}
+                        </span>
                       )}
-
-                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--rule-hairline)] text-[11px] text-[var(--ink-muted)]">
-                        <div className="flex items-center gap-3 font-mono-tabular">
-                          {ev.time && (
-                            <span className="inline-flex items-center gap-1 text-[var(--ink-secondary)]">
-                              <Clock size={11} /> {ev.time}
-                            </span>
-                          )}
-                          <span className="inline-flex items-center gap-1 truncate max-w-[130px]">
-                            <User size={11} /> {ev.authorName || 'Grupo DM2A'}
-                          </span>
-                        </div>
-
-                        {isAdmin ? (
-                          <button
-                            type="button"
-                            onClick={() => handleToggle(ev.id)}
-                            className={`inline-flex items-center gap-1 font-mono-tabular text-[11px] font-semibold px-2 py-0.5 rounded-[2px] border transition-colors cursor-pointer ${
-                              ev.completed
-                                ? 'bg-[var(--sig-active-bg)] text-[var(--sig-active)] border-[rgba(52,211,153,0.4)]'
-                                : 'bg-[var(--bg-inset)] text-[var(--ink-secondary)] border-[var(--rule-medium)] hover:text-[var(--ink-primary)]'
-                            }`}
-                          >
-                            <Check size={11} />
-                            {ev.completed ? 'Hecho' : 'Completar'}
-                          </button>
-                        ) : (
-                          <span
-                            className={`font-mono-tabular text-[11px] font-semibold ${
-                              ev.completed ? 'text-[var(--sig-active)]' : 'text-[var(--ink-muted)]'
-                            }`}
-                          >
-                            {ev.completed ? 'Completado' : 'Pendiente'}
-                          </span>
-                        )}
-                      </div>
                     </div>
-                  );
-                })}
-              </div>
-            ) : (
-              /* Estado útil cuando el día está libre: Resumen del mes + Próximos eventos con salto directo */
-              <div className="flex flex-col gap-4">
-                <div className="px-3 py-2.5 rounded-[3px] bg-[var(--bg-inset)] border border-[var(--rule-hairline)] text-xs text-[var(--ink-secondary)] flex items-center justify-between gap-2">
-                  <span>Sin eventos programados en esta fecha.</span>
-                  <span className="font-mono-tabular text-[10.5px] text-[var(--sig-active)]">
-                    DÍA LIBRE
-                  </span>
-                </div>
-
-                {/* Resumen rápido del mes */}
-                <div className="flex flex-col gap-2">
-                  <span className="font-mono-tabular text-[10px] tracking-[0.08em] uppercase text-[var(--ink-muted)]">
-                    RESUMEN DE {MONTH_NAMES[month].toUpperCase()} ({monthSummary.total})
-                  </span>
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setFilterType(filterType === 'exam' ? 'all' : 'exam')}
-                      className="p-2 rounded-[3px] bg-[var(--bg-elevated)] border border-[var(--rule-hairline)] hover:border-[var(--rule-strong)] text-left cursor-pointer transition-colors"
-                    >
-                      <span className="block font-mono-tabular text-[10px] text-[#fca5a5]">
-                        Exámenes
-                      </span>
-                      <span className="font-mono-tabular text-sm font-bold text-[var(--ink-primary)]">
-                        {monthSummary.exams}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFilterType(filterType === 'assignment' ? 'all' : 'assignment')
-                      }
-                      className="p-2 rounded-[3px] bg-[var(--bg-elevated)] border border-[var(--rule-hairline)] hover:border-[var(--rule-strong)] text-left cursor-pointer transition-colors"
-                    >
-                      <span className="block font-mono-tabular text-[10px] text-[#7dd3fc]">
-                        Tareas
-                      </span>
-                      <span className="font-mono-tabular text-sm font-bold text-[var(--ink-primary)]">
-                        {monthSummary.assignments}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFilterType(filterType === 'project' ? 'all' : 'project')}
-                      className="p-2 rounded-[3px] bg-[var(--bg-elevated)] border border-[var(--rule-hairline)] hover:border-[var(--rule-strong)] text-left cursor-pointer transition-colors"
-                    >
-                      <span className="block font-mono-tabular text-[10px] text-[#fde68a]">
-                        Proyectos
-                      </span>
-                      <span className="font-mono-tabular text-sm font-bold text-[var(--ink-primary)]">
-                        {monthSummary.projects}
-                      </span>
-                    </button>
                   </div>
-                </div>
+                );
+              })}
+            </div>
+          ) : !isFiltered ? (
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--rule-hairline)] text-xs">
+              <span className="text-[var(--ink-muted)]">
+                Fecha libre sin exámenes ni entregas.
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingEvent(null);
+                  setIsModalOpen(true);
+                }}
+                className="text-[var(--sig-active)] hover:underline font-semibold shrink-0 cursor-pointer"
+              >
+                + Añadir este día
+              </button>
+            </div>
+          ) : null}
 
-                {/* Próximos exámenes y entregas con salto directo a su fecha */}
-                <div className="flex flex-col gap-2">
-                  <span className="font-mono-tabular text-[10px] tracking-[0.08em] uppercase text-[var(--ink-muted)]">
-                    PRÓXIMAS FECHAS DEL CURSO
-                  </span>
-
-                  {upcomingList.length === 0 ? (
-                    <div className="px-3 py-3 rounded-[3px] bg-[var(--bg-elevated)] border border-[var(--rule-hairline)] text-xs text-[var(--ink-muted)]">
-                      No hay próximos exámenes ni entregas pendientes.
-                    </div>
-                  ) : (
-                    <div className="flex flex-col gap-1.5">
-                      {upcomingList.map((ev) => {
-                        const meta = getEventTypeMeta(ev.type);
-                        const subject =
-                          ev.subjectId !== 'general' ? SUBJECT_MAP[ev.subjectId] : null;
-                        const rel = getRelativeDayBadge(ev.date);
-
-                        return (
-                          <button
-                            key={ev.id}
-                            type="button"
-                            onClick={() => handleJumpToDate(ev.date)}
-                            className="w-full text-left px-3 py-2 rounded-[3px] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--rule-hairline)] hover:border-[var(--rule-strong)] transition-colors cursor-pointer flex items-center justify-between gap-2"
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span
-                                className={`w-2 h-2 rounded-full shrink-0 ${meta.dot}`}
-                                aria-hidden="true"
-                              />
-                              <div className="min-w-0">
-                                <div className="text-xs font-medium text-[var(--ink-primary)] truncate">
-                                  {ev.title}
-                                </div>
-                                <div className="font-mono-tabular text-[10px] text-[var(--ink-muted)]">
-                                  {subject ? subject.code : 'GENERAL'} · {ev.date}
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <span
-                                className={`font-mono-tabular text-[9.5px] px-1.5 py-0.5 rounded-[2px] border ${rel.cls}`}
-                              >
-                                {rel.label}
-                              </span>
-                              <ArrowUpRight size={13} className="text-[var(--ink-muted)]" />
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
+          {selectedDayEvents.length === 0 && isFiltered ? (
+            <>
+              {directListBlock}
+              {monthSummaryBlock}
+            </>
+          ) : (
+            <>
+              {monthSummaryBlock}
+              {directListBlock}
+            </>
+          )}
         </aside>
       </div>
 

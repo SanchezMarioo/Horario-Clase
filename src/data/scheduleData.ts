@@ -1,13 +1,13 @@
 import { SubjectModule, TimeSlot, FilterItem, SubjectId } from '@/types/schedule';
 
-const TECHNICAL_STYLES = {
-  textColor: 'text-[#ece8df]',
-  bgColor: 'bg-[#151816]',
-  borderColor: 'border-[rgba(236,232,223,0.14)]',
-  hoverBorder: 'hover:border-[rgba(236,232,223,0.32)]',
-  borderTopColor: 'bg-[#686e66]',
-  badgeBg: 'bg-[#0a0c0b] text-[#a1a79e] border-[rgba(236,232,223,0.16)]',
-  glowClass: 'ring-1 ring-[#5bb5d5]',
+const NEUTRAL_MODULE_STYLES = {
+  textColor: 'text-[var(--ink-primary)]',
+  bgColor: 'bg-[var(--bg-panel)]',
+  borderColor: 'border-[var(--rule-medium)]',
+  hoverBorder: 'hover:border-[var(--rule-strong)]',
+  borderTopColor: 'bg-[var(--rule-strong)]',
+  badgeBg: 'bg-[var(--bg-inset)] text-[var(--ink-secondary)] border-[var(--rule-medium)]',
+  glowClass: 'ring-1 ring-[var(--sig-active)]',
 };
 
 export const SUBJECT_MODULES: SubjectModule[] = [
@@ -21,7 +21,7 @@ export const SUBJECT_MODULES: SubjectModule[] = [
     totalHours: '198h',
     maxAbsenceHours: '23,76h (~24h)',
     tableBadge: 'Máx 24h',
-    styles: TECHNICAL_STYLES,
+    styles: NEUTRAL_MODULE_STYLES,
   },
   {
     id: 'sub-datos',
@@ -33,7 +33,7 @@ export const SUBJECT_MODULES: SubjectModule[] = [
     totalHours: '165h',
     maxAbsenceHours: '19,80h (~20h)',
     tableBadge: 'Máx 20h',
-    styles: TECHNICAL_STYLES,
+    styles: NEUTRAL_MODULE_STYLES,
   },
   {
     id: 'sub-interfaces',
@@ -45,7 +45,7 @@ export const SUBJECT_MODULES: SubjectModule[] = [
     totalHours: '165h',
     maxAbsenceHours: '19,80h (~20h)',
     tableBadge: 'Máx 20h',
-    styles: TECHNICAL_STYLES,
+    styles: NEUTRAL_MODULE_STYLES,
   },
   {
     id: 'sub-gestion',
@@ -57,7 +57,7 @@ export const SUBJECT_MODULES: SubjectModule[] = [
     totalHours: '165h',
     maxAbsenceHours: '19,80h (~20h)',
     tableBadge: 'Máx 20h',
-    styles: TECHNICAL_STYLES,
+    styles: NEUTRAL_MODULE_STYLES,
   },
   {
     id: 'sub-servicios',
@@ -69,7 +69,7 @@ export const SUBJECT_MODULES: SubjectModule[] = [
     totalHours: '66h',
     maxAbsenceHours: '7,92h (~8h)',
     tableBadge: 'Máx 8h',
-    styles: TECHNICAL_STYLES,
+    styles: NEUTRAL_MODULE_STYLES,
   },
   {
     id: 'sub-ipe',
@@ -81,7 +81,7 @@ export const SUBJECT_MODULES: SubjectModule[] = [
     totalHours: '68h',
     maxAbsenceHours: '8,16h (~8h)',
     tableBadge: 'Máx 8h',
-    styles: TECHNICAL_STYLES,
+    styles: NEUTRAL_MODULE_STYLES,
   },
   {
     id: 'sub-nube',
@@ -93,7 +93,7 @@ export const SUBJECT_MODULES: SubjectModule[] = [
     totalHours: '54h',
     maxAbsenceHours: '6,48h (~6h)',
     tableBadge: 'Máx 6h',
-    styles: TECHNICAL_STYLES,
+    styles: NEUTRAL_MODULE_STYLES,
   },
   {
     id: 'sub-digitalizacion',
@@ -105,7 +105,7 @@ export const SUBJECT_MODULES: SubjectModule[] = [
     totalHours: '34h',
     maxAbsenceHours: '4,08h (~4h)',
     tableBadge: 'Máx 4h',
-    styles: TECHNICAL_STYLES,
+    styles: NEUTRAL_MODULE_STYLES,
   },
   {
     id: 'sub-sostenibilidad',
@@ -117,7 +117,7 @@ export const SUBJECT_MODULES: SubjectModule[] = [
     totalHours: '34h',
     maxAbsenceHours: '4,08h (~4h)',
     tableBadge: 'Máx 4h',
-    styles: TECHNICAL_STYLES,
+    styles: NEUTRAL_MODULE_STYLES,
   },
 ];
 
@@ -130,7 +130,6 @@ export const SUBJECT_MAP: Record<SubjectId, SubjectModule> = SUBJECT_MODULES.red
 );
 
 export const SCHEDULE_TIME_SLOTS: TimeSlot[] = [
-  // 08:30 - 09:20
   {
     type: 'class',
     time: '08:30 – 09:20',
@@ -139,31 +138,30 @@ export const SCHEDULE_TIME_SLOTS: TimeSlot[] = [
       monday: {
         subjectId: 'sub-nube',
         title: 'Computación en la nube',
-        badge: '⚠️ Máx 6h',
+        badge: 'Máx 6h',
       },
       tuesday: {
         subjectId: 'sub-interfaces',
         title: 'Desarrollo de interfaces',
-        badge: '⚠️ Máx 20h',
+        badge: 'Máx 20h',
       },
       wednesday: {
         subjectId: 'sub-multimedia',
         title: 'Progr. Multim. y Móviles',
-        badge: '⚠️ Máx 24h',
+        badge: 'Máx 24h',
       },
       thursday: {
         subjectId: 'sub-multimedia',
         title: 'Progr. Multim. y Móviles',
-        badge: '⚠️ Máx 24h',
+        badge: 'Máx 24h',
       },
       friday: {
         subjectId: 'sub-gestion',
         title: 'Sis. Ges. Empresarial',
-        badge: '⚠️ Máx 20h',
+        badge: 'Máx 20h',
       },
     },
   },
-  // 09:20 - 10:10
   {
     type: 'class',
     time: '09:20 – 10:10',
@@ -172,39 +170,37 @@ export const SCHEDULE_TIME_SLOTS: TimeSlot[] = [
       monday: {
         subjectId: 'sub-ipe',
         title: 'Itin. pers. empleab. II',
-        badge: '⚠️ Máx 8h',
+        badge: 'Máx 8h',
       },
       tuesday: {
         subjectId: 'sub-interfaces',
         title: 'Desarrollo de interfaces',
-        badge: '⚠️ Máx 20h',
+        badge: 'Máx 20h',
       },
       wednesday: {
         subjectId: 'sub-multimedia',
         title: 'Progr. Multim. y Móviles',
-        badge: '⚠️ Máx 24h',
+        badge: 'Máx 24h',
       },
       thursday: {
         subjectId: 'sub-multimedia',
         title: 'Progr. Multim. y Móviles',
-        badge: '⚠️ Máx 24h',
+        badge: 'Máx 24h',
       },
       friday: {
         subjectId: 'sub-gestion',
         title: 'Sis. Ges. Empresarial',
-        badge: '⚠️ Máx 20h',
+        badge: 'Máx 20h',
       },
     },
   },
-  // 10:10 - 10:35 - RECREO 1
   {
     type: 'break',
     time: '10:10 – 10:35',
     period: 'Pausa',
-    label: '☕ R E C R E O',
-    icon: '☕',
+    label: 'Recreo · 25 min',
+    icon: '',
   },
-  // 10:35 - 11:25
   {
     type: 'class',
     time: '10:35 – 11:25',
@@ -213,31 +209,30 @@ export const SCHEDULE_TIME_SLOTS: TimeSlot[] = [
       monday: {
         subjectId: 'sub-gestion',
         title: 'Sis. Ges. Empresarial',
-        badge: '⚠️ Máx 20h',
+        badge: 'Máx 20h',
       },
       tuesday: {
         subjectId: 'sub-nube',
         title: 'Computación en la nube',
-        badge: '⚠️ Máx 6h',
+        badge: 'Máx 6h',
       },
       wednesday: {
         subjectId: 'sub-ipe',
         title: 'Itin. pers. empleab. II',
-        badge: '⚠️ Máx 8h',
+        badge: 'Máx 8h',
       },
       thursday: {
         subjectId: 'sub-digitalizacion',
         title: 'Dig. apl. sec. prod.',
-        badge: '⚠️ Máx 4h',
+        badge: 'Máx 4h',
       },
       friday: {
         subjectId: 'sub-multimedia',
         title: 'Progr. Multim. y Móviles',
-        badge: '⚠️ Máx 24h',
+        badge: 'Máx 24h',
       },
     },
   },
-  // 11:25 - 12:15
   {
     type: 'class',
     time: '11:25 – 12:15',
@@ -246,39 +241,37 @@ export const SCHEDULE_TIME_SLOTS: TimeSlot[] = [
       monday: {
         subjectId: 'sub-datos',
         title: 'Acceso a datos',
-        badge: '⚠️ Máx 20h',
+        badge: 'Máx 20h',
       },
       tuesday: {
         subjectId: 'sub-nube',
         title: 'Computación en la nube',
-        badge: '⚠️ Máx 6h',
+        badge: 'Máx 6h',
       },
       wednesday: {
         subjectId: 'sub-interfaces',
         title: 'Desarrollo de interfaces',
-        badge: '⚠️ Máx 20h',
+        badge: 'Máx 20h',
       },
       thursday: {
         subjectId: 'sub-datos',
         title: 'Acceso a datos',
-        badge: '⚠️ Máx 20h',
+        badge: 'Máx 20h',
       },
       friday: {
         subjectId: 'sub-multimedia',
         title: 'Progr. Multim. y Móviles',
-        badge: '⚠️ Máx 24h',
+        badge: 'Máx 24h',
       },
     },
   },
-  // 12:15 - 12:40 - RECREO 2
   {
     type: 'break',
     time: '12:15 – 12:40',
     period: 'Pausa',
-    label: '🥪 R E C R E O',
-    icon: '🥪',
+    label: 'Recreo · 25 min',
+    icon: '',
   },
-  // 12:40 - 13:30
   {
     type: 'class',
     time: '12:40 – 13:30',
@@ -287,31 +280,30 @@ export const SCHEDULE_TIME_SLOTS: TimeSlot[] = [
       monday: {
         subjectId: 'sub-datos',
         title: 'Acceso a datos',
-        badge: '⚠️ Máx 20h',
+        badge: 'Máx 20h',
       },
       tuesday: {
         subjectId: 'sub-gestion',
         title: 'Sis. Ges. Empresarial',
-        badge: '⚠️ Máx 20h',
+        badge: 'Máx 20h',
       },
       wednesday: {
         subjectId: 'sub-datos',
         title: 'Acceso a datos',
-        badge: '⚠️ Máx 20h',
+        badge: 'Máx 20h',
       },
       thursday: {
         subjectId: 'sub-servicios',
         title: 'Program. Serv. y Procesos',
-        badge: '⚠️ Máx 8h',
+        badge: 'Máx 8h',
       },
       friday: {
         subjectId: 'sub-interfaces',
         title: 'Desarrollo de interfaces',
-        badge: '⚠️ Máx 20h',
+        badge: 'Máx 20h',
       },
     },
   },
-  // 13:30 - 14:20
   {
     type: 'class',
     time: '13:30 – 14:20',
@@ -320,27 +312,27 @@ export const SCHEDULE_TIME_SLOTS: TimeSlot[] = [
       monday: {
         subjectId: 'sub-sostenibilidad',
         title: 'Sostenib. apl. sist. prod.',
-        badge: '⚠️ Máx 4h',
+        badge: 'Máx 4h',
       },
       tuesday: {
         subjectId: 'sub-gestion',
         title: 'Sis. Ges. Empresarial',
-        badge: '⚠️ Máx 20h',
+        badge: 'Máx 20h',
       },
       wednesday: {
         subjectId: 'sub-datos',
         title: 'Acceso a datos',
-        badge: '⚠️ Máx 20h',
+        badge: 'Máx 20h',
       },
       thursday: {
         subjectId: 'sub-servicios',
         title: 'Program. Serv. y Procesos',
-        badge: '⚠️ Máx 8h',
+        badge: 'Máx 8h',
       },
       friday: {
         subjectId: 'sub-interfaces',
         title: 'Desarrollo de interfaces',
-        badge: '⚠️ Máx 20h',
+        badge: 'Máx 20h',
       },
     },
   },

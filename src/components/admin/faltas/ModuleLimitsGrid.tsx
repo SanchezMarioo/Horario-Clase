@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import { BookOpen } from 'lucide-react';
 import { ModuleAbsenceStats } from '@/types/absence';
 
 interface ModuleLimitsGridProps {
@@ -10,74 +9,78 @@ interface ModuleLimitsGridProps {
 
 export default function ModuleLimitsGrid({ stats }: ModuleLimitsGridProps) {
   return (
-    <section className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] p-4 sm:p-5 rounded-[4px]">
-      <h2 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-secondary)] mb-3.5 flex items-center gap-2">
-        <BookOpen size={15} className="text-[var(--sig-active)]" /> Estado del Límite 12% por Módulo
+    <section className="flex flex-col gap-2">
+      <h2 className="text-sm font-bold text-[var(--ink-primary)] m-0">
+        Estado del límite del 12% por módulo
       </h2>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-        {stats.map((modStat) => {
-          const isDanger = modStat.status === 'danger';
-          const isWarning = modStat.status === 'warning';
 
-          return (
-            <div
-              key={modStat.subjectId}
-              className={`p-3 rounded-[3px] border transition-colors ${
-                isDanger
-                  ? 'bg-[var(--sig-danger-bg)] border-[rgba(248,113,113,0.4)]'
-                  : isWarning
-                  ? 'bg-[var(--sig-warn-bg)] border-[rgba(245,158,11,0.38)]'
-                  : 'bg-[var(--bg-elevated)] border-[var(--rule-hairline)]'
-              }`}
-            >
-              <div className="flex justify-between items-start gap-2 mb-2">
-                <span className="text-xs font-semibold text-[var(--ink-primary)] leading-snug">
-                  {modStat.name}
-                </span>
-                <span
-                  className={`font-mono-tabular text-[10px] font-bold px-1.5 py-0.5 rounded-[2px] border shrink-0 ${
-                    isDanger
-                      ? 'bg-[var(--bg-inset)] text-[var(--sig-danger)] border-[rgba(248,113,113,0.4)]'
-                      : isWarning
-                      ? 'bg-[var(--bg-inset)] text-[var(--sig-warn)] border-[rgba(245,158,11,0.4)]'
-                      : 'bg-[var(--bg-inset)] text-[var(--sig-active)] border-[rgba(52,211,153,0.35)]'
-                  }`}
-                >
-                  {modStat.percentageUsed}%
-                </span>
-              </div>
+      <div className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] rounded-[2px] overflow-x-auto">
+        <table className="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr className="bg-[var(--bg-inset)] border-b border-[var(--rule-medium)] font-mono-tabular text-xs text-[var(--ink-muted)]">
+              <th className="py-2.5 px-4 font-semibold">Módulo</th>
+              <th className="py-2.5 px-4 font-semibold">Faltas / Tope</th>
+              <th className="py-2.5 px-4 font-semibold w-48">Consumo 12%</th>
+              <th className="py-2.5 px-4 text-right font-semibold">Margen</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--rule-hairline)]">
+            {stats.map((modStat) => {
+              const isDanger = modStat.status === 'danger';
+              const isWarning = modStat.status === 'warning';
 
-              <div className="w-full h-[5px] bg-[var(--bg-inset)] rounded-[1px] overflow-hidden mb-2">
-                <div
-                  className={`h-full transition-all duration-300 ${
-                    isDanger
-                      ? 'bg-[var(--sig-danger)]'
-                      : isWarning
-                      ? 'bg-[var(--sig-warn)]'
-                      : 'bg-[var(--sig-active)]'
-                  }`}
-                  style={{ width: `${Math.min(100, modStat.percentageUsed)}%` }}
-                />
-              </div>
-
-              <div className="flex justify-between items-center font-mono-tabular text-[11px] text-[var(--ink-secondary)]">
-                <span>
-                  <strong className="text-[var(--ink-primary)]">{modStat.totalAbsenceHours}h</strong> /{' '}
-                  {modStat.maxAllowedHours}h máx
-                </span>
-                <span
-                  className={
-                    modStat.remainingHours <= 2
-                      ? 'text-[var(--sig-danger)] font-bold'
-                      : 'text-[var(--ink-secondary)]'
-                  }
-                >
-                  Restan {modStat.remainingHours}h
-                </span>
-              </div>
-            </div>
-          );
-        })}
+              return (
+                <tr key={modStat.subjectId} className="hover:bg-[var(--bg-elevated)] transition-colors">
+                  <td className="py-2.5 px-4 font-medium text-[var(--ink-primary)]">
+                    {modStat.name}
+                  </td>
+                  <td className="py-2.5 px-4 font-mono-tabular text-[var(--ink-secondary)]">
+                    <strong className="text-[var(--ink-primary)]">{modStat.totalAbsenceHours}h</strong> /{' '}
+                    {modStat.maxAllowedHours}h
+                  </td>
+                  <td className="py-2.5 px-4">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex-1 h-1.5 bg-[var(--bg-inset)] overflow-hidden">
+                        <div
+                          className={`h-full ${
+                            isDanger
+                              ? 'bg-[var(--sig-danger)]'
+                              : isWarning
+                              ? 'bg-[var(--sig-warn)]'
+                              : 'bg-[var(--sig-ok)]'
+                          }`}
+                          style={{ width: `${Math.min(100, modStat.percentageUsed)}%` }}
+                        />
+                      </div>
+                      <span
+                        className={`font-mono-tabular text-xs font-bold w-12 text-right ${
+                          isDanger
+                            ? 'text-[var(--sig-danger)]'
+                            : isWarning
+                            ? 'text-[var(--sig-warn)]'
+                            : 'text-[var(--ink-secondary)]'
+                        }`}
+                      >
+                        {modStat.percentageUsed}%
+                      </span>
+                    </div>
+                  </td>
+                  <td
+                    className={`py-2.5 px-4 text-right font-mono-tabular font-bold ${
+                      modStat.remainingHours <= 0
+                        ? 'text-[var(--sig-danger)]'
+                        : modStat.remainingHours <= 2
+                        ? 'text-[var(--sig-warn)]'
+                        : 'text-[var(--ink-secondary)]'
+                    }`}
+                  >
+                    {modStat.remainingHours <= 0 ? 'Superado' : `Restan ${modStat.remainingHours}h`}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </section>
   );

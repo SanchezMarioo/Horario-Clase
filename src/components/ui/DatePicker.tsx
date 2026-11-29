@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface DatePickerProps {
-  value: string; // YYYY-MM-DD
+  value: string;
   onChange: (dateStr: string) => void;
   id?: string;
 }
@@ -65,8 +65,8 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
     const el = triggerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const popoverWidth = 268;
-    const popoverHeight = 290;
+    const popoverWidth = 276;
+    const popoverHeight = 296;
     const spaceBelow = window.innerHeight - rect.bottom;
     const top =
       spaceBelow >= popoverHeight || spaceBelow >= rect.top
@@ -171,7 +171,7 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
             aria-label="Selector de fecha"
             style={{ top: `${coords.top}px`, left: `${coords.left}px` }}
             onMouseDown={(e) => e.stopPropagation()}
-            className="modal-panel-in fixed z-[10000] w-[268px] bg-[var(--bg-panel)] border border-[var(--rule-strong)] rounded-[4px] shadow-2xl p-3"
+            className="modal-panel-in fixed z-[10000] w-[276px] bg-[var(--bg-panel)] border border-[var(--rule-strong)] rounded-[2px] shadow-[0_12px_28px_rgba(26,25,22,0.16)] p-3"
           >
             <div className="flex items-center justify-between gap-1 mb-2.5">
               <button
@@ -183,7 +183,7 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
                 <ChevronLeft size={14} />
               </button>
 
-              <span className="font-display text-xs font-bold text-[var(--ink-primary)]">
+              <span className="text-xs font-bold text-[var(--ink-primary)]">
                 {MONTH_NAMES[viewMonth]}{' '}
                 <span className="font-mono-tabular text-[var(--ink-muted)]">{viewYear}</span>
               </span>
@@ -202,7 +202,7 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
               {WEEKDAYS.map((w) => (
                 <div
                   key={w}
-                  className="text-center font-mono-tabular text-[10px] font-semibold text-[var(--ink-muted)] py-0.5"
+                  className="text-center font-mono-tabular text-[11px] font-semibold text-[var(--ink-muted)] py-0.5"
                 >
                   {w}
                 </div>
@@ -222,14 +222,14 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
                       onChange(cell.dateStr);
                       setOpen(false);
                     }}
-                    className={`h-7 rounded-[2px] font-mono-tabular text-[11px] flex items-center justify-center transition-colors cursor-pointer ${
+                    className={`h-7 rounded-[2px] font-mono-tabular text-xs flex items-center justify-center transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-[var(--sig-active)] text-[#05140e] font-bold'
+                        ? 'bg-[var(--sig-active)] text-[var(--sig-active-ink)] font-bold'
                         : isToday
-                        ? 'bg-[var(--sig-active-bg)] text-[var(--sig-active)] border border-[rgba(52,211,153,0.45)] font-bold'
+                        ? 'bg-[var(--sig-active-bg)] text-[var(--sig-active)] border border-[var(--sig-active)] font-bold'
                         : cell.inMonth
                         ? 'text-[var(--ink-primary)] hover:bg-[var(--bg-elevated)]'
-                        : 'text-[var(--ink-muted)] opacity-40 hover:opacity-75'
+                        : 'text-[var(--ink-muted)] opacity-50 hover:opacity-80'
                     }`}
                   >
                     {cell.day}
@@ -245,11 +245,11 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
                   onChange(todayIso);
                   setOpen(false);
                 }}
-                className="font-mono-tabular text-[10.5px] font-semibold text-[var(--sig-active)] hover:underline cursor-pointer"
+                className="font-mono-tabular text-[11px] font-semibold text-[var(--sig-active)] hover:underline cursor-pointer"
               >
                 Ir a hoy
               </button>
-              <span className="font-mono-tabular text-[10px] text-[var(--ink-muted)]">
+              <span className="font-mono-tabular text-[11px] text-[var(--ink-muted)]">
                 {value}
               </span>
             </div>
@@ -266,9 +266,9 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className={`w-full bg-[var(--bg-inset)] border rounded-[3px] px-3 py-2 text-xs font-mono-tabular text-[var(--ink-primary)] flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+        className={`w-full bg-[var(--bg-inset)] border rounded-[2px] px-3 py-2 text-xs font-mono-tabular text-[var(--ink-primary)] flex items-center justify-between gap-2 transition-colors cursor-pointer ${
           open
-            ? 'border-[var(--sig-active)] ring-1 ring-[var(--sig-active)]'
+            ? 'border-[var(--sig-active)]'
             : 'border-[var(--rule-medium)] hover:border-[var(--rule-strong)]'
         }`}
       >
