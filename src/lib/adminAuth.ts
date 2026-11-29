@@ -1,9 +1,18 @@
+import 'server-only';
 import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 import { auth, currentUser } from '@clerk/nextjs/server';
 import type { User } from '@clerk/nextjs/server';
 import { prisma } from '@/lib/prisma';
 import { CACHE_TAGS } from '@/lib/cacheTags';
+import { PublicActionError } from '@/lib/actionErrors';
+import { checkRateLimit } from '@/lib/rateLimit';
+
+export interface ActionRateLimit {
+  key: string;
+  max: number;
+  windowMs?: number;
+}
 
 /**
  * Extrae el correo electrónico principal de Clerk solo si está verificado.
@@ -27,46 +36,38 @@ export function isEnvSuperAdminEmail(normalizedEmail: string): boolean {
 }
 
 /**
- * Memoizado por petición para evitar llamadas repetidas a la API de Clerk en mutaciones.
+ * Memoizado por petición para evitar llamadas repetidas a la API de Clerk dentro del mismo request.
  */
 export const getCachedCurrentUser = cache(async () => {
   return currentUser();
 });
 
-const VERIFIED_EMAIL_TTL_MS = 120_000;
-const verifiedEmailCache = new Map<string, { email: string; expiresAt: number }>();
-
 /**
- * Caché de corta duración en memoria por userId para rutas de lectura (/ y /admin),
- * evitando llamadas repetidas a la API de Clerk sin usar headers() dentro de unstable_cache.
+ * Resuelve el correo principal verificado del usuario en la petición actual (sin caché entre peticiones).
  */
-export async function getCachedVerifiedUserEmail(userId: string): Promise<string | null> {
-  const now = Date.now();
-  const cached = verifiedEmailCache.get(userId);
-  if (cached && cached.expiresAt > now) {
-    return cached.email;
-  }
-
+export const getRequestVerifiedEmail = cache(async (): Promise<string | null> => {
   const user = await getCachedCurrentUser();
-  const email = getVerifiedPrimaryEmail(user);
-  if (email) {
-    if (verifiedEmailCache.size >= 500) {
-      verifiedEmailCache.clear();
-    }
-    verifiedEmailCache.set(userId, { email, expiresAt: now + VERIFIED_EMAIL_TTL_MS });
-  }
-  return email;
+  return getVerifiedPrimaryEmail(user);
+});
+
+function resolveUserDisplayName(user: User | null | undefined, fallback: string): string {
+  return (
+    user?.fullName?.trim() ||
+    (user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : null) ||
+    fallback
+  );
 }
 
 /**
- * Mapa completo de administradores en caché compartida (O(1) en RAM, invalidado con updateTag).
+ * Mapa de administradores en caché compartida para lecturas públicas no privilegiadas (p.ej. `/`).
  */
 const getAdminRoleMap = unstable_cache(
   async (): Promise<Record<string, boolean>> => {
     const rows = await prisma.appAdmin.findMany({
       select: { email: true, isSuper: true },
+      take: 100,
     });
-    const map: Record<string, boolean> = {};
+    const map: Record<string, boolean> = Object.create(null);
     for (const r of rows) {
       map[r.email.trim().toLowerCase()] = Boolean(r.isSuper);
     }
@@ -80,7 +81,7 @@ const getAdminRoleMap = unstable_cache(
 );
 
 /**
- * Consulta O(1) memoizada por petición y cacheada entre peticiones.
+ * Consulta O(1) cacheada para pistas de UI en la vista pública (no usar como guardia de seguridad).
  */
 export const getAdminRole = cache(
   async (email?: string | null): Promise<{ isAdmin: boolean; isSuper: boolean }> => {
@@ -93,10 +94,10 @@ export const getAdminRole = cache(
 
     try {
       const roleMap = await getAdminRoleMap();
-      if (!(normalizedEmail in roleMap)) {
+      if (!Object.hasOwn(roleMap, normalizedEmail)) {
         return { isAdmin: false, isSuper: false };
       }
-      return { isAdmin: true, isSuper: roleMap[normalizedEmail] };
+      return { isAdmin: true, isSuper: Boolean(roleMap[normalizedEmail]) };
     } catch (error) {
       console.error('Error verificando rol de administrador:', error);
       return { isAdmin: false, isSuper: false };
@@ -104,20 +105,45 @@ export const getAdminRole = cache(
   }
 );
 
+/**
+ * Consulta directa a PostgreSQL sin caché compartida para guardias de seguridad y `/admin`.
+ */
+export const getFreshAdminRole = cache(
+  async (email?: string | null): Promise<{ isAdmin: boolean; isSuper: boolean }> => {
+    if (!email) return { isAdmin: false, isSuper: false };
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (isEnvSuperAdminEmail(normalizedEmail)) {
+      return { isAdmin: true, isSuper: true };
+    }
+
+    const row = await prisma.appAdmin.findFirst({
+      where: { email: { equals: normalizedEmail, mode: 'insensitive' } },
+      select: { isSuper: true },
+    });
+
+    if (!row) {
+      return { isAdmin: false, isSuper: false };
+    }
+
+    return { isAdmin: true, isSuper: Boolean(row.isSuper) };
+  }
+);
+
 export async function isUserAdmin(email?: string | null): Promise<boolean> {
-  const { isAdmin } = await getAdminRole(email);
+  const { isAdmin } = await getFreshAdminRole(email);
   return isAdmin;
 }
 
 export async function isUserSuperAdmin(email?: string | null): Promise<boolean> {
-  const { isSuper } = await getAdminRole(email);
+  const { isSuper } = await getFreshAdminRole(email);
   return isSuper;
 }
 
 /**
- * Valida que el usuario actual tenga sesión activa, email verificado y privilegios de administrador.
+ * Valida que el usuario actual tenga sesión activa, email verificado y privilegios frescos de administrador.
  */
-export async function verifyAdminAuth(): Promise<{
+export async function verifyAdminAuth(rateLimit?: ActionRateLimit): Promise<{
   userId: string;
   userEmail: string;
   userName: string;
@@ -125,40 +151,44 @@ export async function verifyAdminAuth(): Promise<{
 }> {
   const { userId } = await auth();
   if (!userId) {
-    throw new Error('No autorizado: Debes iniciar sesión.');
+    throw new PublicActionError('No autorizado: Debes iniciar sesión.');
+  }
+
+  if (rateLimit) {
+    checkRateLimit(`${rateLimit.key}:${userId}`, rateLimit.max, rateLimit.windowMs ?? 60_000);
   }
 
   const user = await getCachedCurrentUser();
   const userEmail = getVerifiedPrimaryEmail(user);
   if (!userEmail) {
-    throw new Error('Acceso denegado: Tu cuenta no tiene un correo electrónico verificado.');
+    throw new PublicActionError(
+      'Acceso denegado: Tu cuenta no tiene un correo electrónico verificado.'
+    );
   }
 
-  const userName =
-    user?.fullName ||
-    (user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : null) ||
-    userEmail.split('@')[0] ||
-    'Administrador';
+  const userName = resolveUserDisplayName(user, 'Administrador');
 
-  const { isAdmin, isSuper } = await getAdminRole(userEmail);
+  const { isAdmin, isSuper } = await getFreshAdminRole(userEmail);
   if (!isAdmin) {
-    throw new Error(`Acceso denegado: El usuario ${userEmail} no tiene permisos de administrador.`);
+    throw new PublicActionError(
+      'Acceso denegado: Tu cuenta no tiene permisos de administrador.'
+    );
   }
 
   return { userId, userEmail, userName, isSuper };
 }
 
 /**
- * Valida que el usuario actual tenga rango de Superadministrador.
+ * Valida que el usuario actual tenga rango fresco de Superadministrador.
  */
-export async function verifySuperAdminAuth(): Promise<{
+export async function verifySuperAdminAuth(rateLimit?: ActionRateLimit): Promise<{
   userId: string;
   userEmail: string;
   userName: string;
 }> {
-  const { userId, userEmail, userName, isSuper } = await verifyAdminAuth();
+  const { userId, userEmail, userName, isSuper } = await verifyAdminAuth(rateLimit);
   if (!isSuper) {
-    throw new Error(
+    throw new PublicActionError(
       'Acceso denegado: Solo los Superadministradores pueden realizar esta acción.'
     );
   }
@@ -167,9 +197,9 @@ export async function verifySuperAdminAuth(): Promise<{
 }
 
 /**
- * Obtiene la información del usuario autenticado actual y su rol (sin exigir ser admin).
+ * Obtiene la información del usuario autenticado actual y su rol fresco (sin exigir ser admin).
  */
-export async function getCurrentUserAuth(): Promise<{
+export async function getCurrentUserAuth(rateLimit?: ActionRateLimit): Promise<{
   userId: string;
   userEmail: string;
   userName: string;
@@ -177,18 +207,18 @@ export async function getCurrentUserAuth(): Promise<{
 }> {
   const { userId } = await auth();
   if (!userId) {
-    throw new Error('Debes iniciar sesión para realizar esta acción.');
+    throw new PublicActionError('Debes iniciar sesión para realizar esta acción.');
+  }
+
+  if (rateLimit) {
+    checkRateLimit(`${rateLimit.key}:${userId}`, rateLimit.max, rateLimit.windowMs ?? 60_000);
   }
 
   const user = await getCachedCurrentUser();
   const userEmail = getVerifiedPrimaryEmail(user) || '';
-  const userName =
-    user?.fullName ||
-    (user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : null) ||
-    userEmail.split('@')[0] ||
-    'Compañero';
+  const userName = resolveUserDisplayName(user, 'Estudiante');
 
-  const { isAdmin } = userEmail ? await getAdminRole(userEmail) : { isAdmin: false };
+  const { isAdmin } = userEmail ? await getFreshAdminRole(userEmail) : { isAdmin: false };
 
   return { userId, userEmail, userName, isAdmin };
 }

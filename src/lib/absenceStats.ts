@@ -19,39 +19,80 @@ export const MODULE_LIMITS: Record<SubjectId, number> = {
   'sub-sostenibilidad': 4.08,
 };
 
+export interface AbsenceModuleGroupRow {
+  subjectId: string;
+  justified: boolean;
+  _sum: { hours: number | null };
+}
+
+export interface StudentAbsenceGroupRow extends AbsenceModuleGroupRow {
+  userId: string | null;
+  userEmail: string | null;
+  userName: string | null;
+  _count: { _all: number };
+}
+
+function roundHours(value: number): number {
+  return Number(value.toFixed(2));
+}
+
 function buildModuleStat(
   mod: SubjectModule,
   totalAbsenceHours: number,
   justifiedHours: number
 ): ModuleAbsenceStats {
-  const unjustifiedHours = Math.max(0, totalAbsenceHours - justifiedHours);
   const maxAllowed = MODULE_LIMITS[mod.id] || 20;
-  const remainingHours = Math.max(0, Number((maxAllowed - totalAbsenceHours).toFixed(2)));
-  const percentageUsed = Math.min(
-    100,
-    Number(((totalAbsenceHours / maxAllowed) * 100).toFixed(1))
-  );
+  const rawTotal = Math.max(0, totalAbsenceHours);
+  const rawJustified = Math.min(rawTotal, Math.max(0, justifiedHours));
+  const rawPercentage = (rawTotal / maxAllowed) * 100;
+  const isLimitExceeded = rawTotal >= maxAllowed;
 
   let status: 'safe' | 'warning' | 'danger' = 'safe';
-  if (percentageUsed >= 80) {
+  if (rawPercentage >= 80) {
     status = 'danger';
-  } else if (percentageUsed >= 50) {
+  } else if (rawPercentage >= 50) {
     status = 'warning';
   }
+
+  const totalRounded = roundHours(rawTotal);
+  const justifiedRounded = Math.min(totalRounded, roundHours(rawJustified));
+  const unjustifiedRounded = roundHours(Math.max(0, totalRounded - justifiedRounded));
+  const remainingHours = Math.max(0, roundHours(maxAllowed - rawTotal));
+  let percentageUsed = Math.min(100, Number(rawPercentage.toFixed(1)));
+  if (rawPercentage < 80 && percentageUsed >= 80) percentageUsed = 79.9;
+  if (rawPercentage < 50 && percentageUsed >= 50) percentageUsed = 49.9;
 
   return {
     subjectId: mod.id,
     name: mod.name,
     shortName: mod.shortName,
     maxAllowedHours: maxAllowed,
-    totalAbsenceHours: Number(totalAbsenceHours.toFixed(2)),
-    justifiedHours: Number(justifiedHours.toFixed(2)),
-    unjustifiedHours: Number(unjustifiedHours.toFixed(2)),
+    totalAbsenceHours: totalRounded,
+    justifiedHours: justifiedRounded,
+    unjustifiedHours: unjustifiedRounded,
     remainingHours,
     percentageUsed,
+    isLimitExceeded,
     status,
   };
 }
+
+export function statsListToMap(
+  statsList: ModuleAbsenceStats[]
+): Record<SubjectId, ModuleAbsenceStats> {
+  const acc = {} as Record<SubjectId, ModuleAbsenceStats>;
+  for (const stat of statsList) {
+    acc[stat.subjectId] = stat;
+  }
+  return acc;
+}
+
+export const EMPTY_STATS_LIST: ModuleAbsenceStats[] = SUBJECT_MODULES.map((mod) =>
+  buildModuleStat(mod, 0, 0)
+);
+
+export const EMPTY_STATS_MAP: Record<SubjectId, ModuleAbsenceStats> =
+  statsListToMap(EMPTY_STATS_LIST);
 
 /**
  * Calcula estadísticas por módulo en O(N) en un único recorrido sobre los registros.
@@ -79,7 +120,7 @@ export function calculateModuleStatsFromRecords(
  * Calcula estadísticas directamente desde filas agregadas por SQL (groupBy).
  */
 export function calculateModuleStatsFromGroups(
-  groups: { subjectId: string; justified: boolean; _sum: { hours: number | null } }[],
+  groups: AbsenceModuleGroupRow[],
   modules: SubjectModule[] = SUBJECT_MODULES
 ): ModuleAbsenceStats[] {
   const totals = new Map<string, { total: number; justified: number }>();
@@ -99,55 +140,140 @@ export function calculateModuleStatsFromGroups(
 }
 
 /**
- * Agrupa en memoria las faltas ya leídas por alumno (evita reconsultar la tabla en /admin).
+ * Construye resúmenes de alumnos a partir de filas agregadas con SQL groupBy.
  */
-export function computeStudentSummariesFromRecords(
-  allRecords: AbsenceRecord[]
+export function computeStudentSummariesFromGroups(
+  groups: StudentAbsenceGroupRow[]
 ): StudentAbsenceSummary[] {
-  const studentMap = new Map<string, AbsenceRecord[]>();
-
-  for (const record of allRecords) {
-    const normalizedEmail = record.createdByEmail?.trim().toLowerCase();
-    const studentKey = normalizedEmail || record.createdBy || 'anonimo';
-    const list = studentMap.get(studentKey);
-    if (list) {
-      list.push(record);
-    } else {
-      studentMap.set(studentKey, [record]);
+  const studentMap = new Map<
+    string,
+    {
+      clerkUserId?: string;
+      userEmail: string;
+      userName: string;
+      totalRaw: number;
+      justifiedRaw: number;
+      totalRecords: number;
+      moduleGroups: AbsenceModuleGroupRow[];
     }
+  >();
+
+  const emailToKey = new Map<string, string>();
+  const userIdToKey = new Map<string, string>();
+
+  for (const g of groups) {
+    const safeUserId = g.userId?.trim() || undefined;
+    const normalizedEmail = g.userEmail?.trim().toLowerCase() || '';
+    const hours = g._sum.hours ?? 0;
+    const cleanName = g.userName?.trim() || '';
+
+    const byEmailKey = normalizedEmail ? emailToKey.get(normalizedEmail) : undefined;
+    const byUserIdKey = safeUserId ? userIdToKey.get(safeUserId) : undefined;
+    let canonicalKey = byUserIdKey || byEmailKey;
+
+    if (byUserIdKey && byEmailKey && byUserIdKey !== byEmailKey) {
+      const targetEntry = studentMap.get(byUserIdKey);
+      const sourceEntry = studentMap.get(byEmailKey);
+      if (targetEntry && sourceEntry) {
+        targetEntry.totalRaw += sourceEntry.totalRaw;
+        targetEntry.justifiedRaw += sourceEntry.justifiedRaw;
+        targetEntry.totalRecords += sourceEntry.totalRecords;
+        targetEntry.moduleGroups.push(...sourceEntry.moduleGroups);
+        if (!targetEntry.userEmail && sourceEntry.userEmail) {
+          targetEntry.userEmail = sourceEntry.userEmail;
+        }
+        if (targetEntry.userName === 'Estudiante' && sourceEntry.userName !== 'Estudiante') {
+          targetEntry.userName = sourceEntry.userName;
+        }
+        studentMap.delete(byEmailKey);
+        if (sourceEntry.clerkUserId) {
+          userIdToKey.set(sourceEntry.clerkUserId, byUserIdKey);
+        }
+        if (sourceEntry.userEmail) {
+          emailToKey.set(sourceEntry.userEmail, byUserIdKey);
+        }
+        canonicalKey = byUserIdKey;
+      }
+    }
+
+    if (!canonicalKey) {
+      canonicalKey = safeUserId || normalizedEmail || 'anonimo';
+    }
+
+    let entry = studentMap.get(canonicalKey);
+    if (!entry) {
+      entry = {
+        clerkUserId: safeUserId,
+        userEmail: normalizedEmail,
+        userName: cleanName || 'Estudiante',
+        totalRaw: 0,
+        justifiedRaw: 0,
+        totalRecords: 0,
+        moduleGroups: [],
+      };
+      studentMap.set(canonicalKey, entry);
+    } else {
+      if (!entry.clerkUserId && safeUserId) entry.clerkUserId = safeUserId;
+      if (!entry.userEmail && normalizedEmail) entry.userEmail = normalizedEmail;
+      if (entry.userName === 'Estudiante' && cleanName) entry.userName = cleanName;
+    }
+
+    if (safeUserId) userIdToKey.set(safeUserId, canonicalKey);
+    if (normalizedEmail) emailToKey.set(normalizedEmail, canonicalKey);
+
+    entry.totalRaw += hours;
+    if (g.justified) entry.justifiedRaw += hours;
+    entry.totalRecords += g._count._all;
+    entry.moduleGroups.push({
+      subjectId: g.subjectId,
+      justified: g.justified,
+      _sum: { hours },
+    });
   }
 
   const summaries: StudentAbsenceSummary[] = [];
 
-  for (const [key, studentRecords] of studentMap.entries()) {
-    const first = studentRecords[0];
-    const stats = calculateModuleStatsFromRecords(studentRecords);
-    const totalHours = Number(
-      studentRecords.reduce((sum, r) => sum + r.hours, 0).toFixed(2)
-    );
-    const justifiedHours = Number(
-      studentRecords
-        .filter((r) => r.justified)
-        .reduce((sum, r) => sum + r.hours, 0)
-        .toFixed(2)
-    );
-    const unjustifiedHours = Number((totalHours - justifiedHours).toFixed(2));
+  for (const [key, entry] of studentMap.entries()) {
+    const stats = calculateModuleStatsFromGroups(entry.moduleGroups);
+    const totalHours = roundHours(entry.totalRaw);
+    const justifiedHours = Math.min(totalHours, roundHours(entry.justifiedRaw));
+    const unjustifiedHours = roundHours(Math.max(0, totalHours - justifiedHours));
     const riskCount = stats.filter((s) => s.status === 'danger').length;
     const alertCount = stats.filter((s) => s.status === 'warning').length;
 
     summaries.push({
-      userId: first.createdBy || key,
-      userName: first.createdByName || 'Estudiante',
-      userEmail: first.createdByEmail || '',
+      userId: entry.clerkUserId || key,
+      clerkUserId: entry.clerkUserId,
+      userName: entry.userName,
+      userEmail: entry.userEmail,
       totalHours,
       justifiedHours,
       unjustifiedHours,
       riskCount,
       alertCount,
-      totalRecords: studentRecords.length,
+      totalRecords: entry.totalRecords,
       stats,
     });
   }
 
   return summaries.sort((a, b) => b.totalHours - a.totalHours);
+}
+
+/**
+ * Agrupa en memoria faltas ya leídas por alumno (reutiliza computeStudentSummariesFromGroups).
+ */
+export function computeStudentSummariesFromRecords(
+  allRecords: AbsenceRecord[]
+): StudentAbsenceSummary[] {
+  const groups: StudentAbsenceGroupRow[] = allRecords.map((r) => ({
+    userId: r.createdBy ?? null,
+    userEmail: r.createdByEmail ?? null,
+    userName: r.createdByName ?? null,
+    subjectId: r.subjectId,
+    justified: r.justified,
+    _sum: { hours: r.hours },
+    _count: { _all: 1 },
+  }));
+
+  return computeStudentSummariesFromGroups(groups);
 }

@@ -1,23 +1,24 @@
 'use server';
 
+import { auth } from '@clerk/nextjs/server';
+import { runAction } from '@/lib/actionErrors';
+import { checkRateLimit } from '@/lib/rateLimit';
 import { HomeDashboardData, loadHomeDashboardData } from '@/lib/homeData';
 
 /**
- * Server Action consolidada para refrescar toda la vista principal en 1 sola petición
- * tras añadir/eliminar faltas o eventos (sustituye 4 peticiones separadas).
+ * Server Action consolidada para refrescar toda la vista principal tras cambios de sesión.
  */
 export async function getHomeDashboardAction(): Promise<{
   success: boolean;
   data?: HomeDashboardData;
   error?: string;
 }> {
-  try {
-    const data = await loadHomeDashboardData();
-    return { success: true, data };
-  } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Error al actualizar los datos',
-    };
-  }
+  return runAction(async () => {
+    const { userId } = await auth();
+    if (userId) {
+      checkRateLimit(`home:refresh:${userId}`, 60, 60_000);
+    }
+
+    return loadHomeDashboardData();
+  }, 'Error al actualizar los datos');
 }

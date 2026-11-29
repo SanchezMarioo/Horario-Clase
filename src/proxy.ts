@@ -1,8 +1,18 @@
-import { clerkMiddleware } from '@clerk/nextjs/server';
+import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
+import type { NextFetchEvent, NextRequest } from 'next/server';
 
-const handler = clerkMiddleware();
+const isAdminRoute = createRouteMatcher(['/admin(.*)']);
 
-export const proxy = handler;
+const handler = clerkMiddleware(async (auth, req) => {
+  if (isAdminRoute(req)) {
+    await auth.protect();
+  }
+});
+
+export function proxy(request: NextRequest, event: NextFetchEvent) {
+  return handler(request, event);
+}
+
 export default handler;
 
 export const config = {

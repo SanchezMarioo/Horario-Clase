@@ -11,6 +11,7 @@ interface AbsenceHistoryTableProps {
   selectedFilter: 'all' | SubjectId;
   onFilterChange: (filter: 'all' | SubjectId) => void;
   selectedStudent?: string;
+  selectedStudentEmail?: string;
   onStudentChange?: (student: string) => void;
   studentsList?: { key: string; label: string }[];
   onDeleteAbsence: (id: string, subjectName: string) => void;
@@ -24,6 +25,7 @@ export default function AbsenceHistoryTable({
   selectedFilter,
   onFilterChange,
   selectedStudent = 'all',
+  selectedStudentEmail,
   onStudentChange,
   studentsList = [],
   onDeleteAbsence,
@@ -34,12 +36,17 @@ export default function AbsenceHistoryTable({
   const filteredRecords = records.filter((r) => {
     const matchesSubject =
       selectedFilter === 'all' || r.subjectId === selectedFilter;
-    const studentKey = r.createdBy || r.createdByEmail || 'anonimo';
+    const normalizedSelected = selectedStudent.trim().toLowerCase();
+    const normalizedTargetEmail = selectedStudentEmail?.trim().toLowerCase();
+    const recordEmail = r.createdByEmail?.trim().toLowerCase();
+    const studentKey = r.createdBy || recordEmail || 'anonimo';
     const matchesStudent =
       !onStudentChange ||
       selectedStudent === 'all' ||
       studentKey === selectedStudent ||
-      r.createdByEmail === selectedStudent;
+      r.createdBy === selectedStudent ||
+      recordEmail === normalizedSelected ||
+      Boolean(normalizedTargetEmail && recordEmail === normalizedTargetEmail);
     return matchesSubject && matchesStudent;
   });
 

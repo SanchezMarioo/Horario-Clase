@@ -208,7 +208,7 @@ function ScheduleTableComponent({
                     const hasAbsences = stat && stat.totalAbsenceHours > 0;
 
                     const rightMeta = hasAbsences && stat
-                      ? stat.remainingHours <= 0
+                      ? stat.isLimitExceeded
                         ? 'Sin margen'
                         : `${Number(stat.remainingHours.toFixed(1)).toString().replace('.', ',')}h lib.`
                       : mod.tableBadge;

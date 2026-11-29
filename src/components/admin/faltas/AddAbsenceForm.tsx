@@ -20,7 +20,7 @@ interface AddAbsenceFormProps {
     };
   }) => Promise<boolean>;
   isPending: boolean;
-  studentsList?: { userId: string; userName: string; userEmail: string }[];
+  studentsList?: { key: string; userId?: string; userName: string; userEmail: string }[];
   currentStudentKey?: string;
 }
 
@@ -48,10 +48,13 @@ export default function AddAbsenceForm({
   );
 
   React.useEffect(() => {
-    if (currentStudentKey && currentStudentKey !== 'all') {
-      setTargetStudentId(currentStudentKey);
+    if (!currentStudentKey || currentStudentKey === 'all') {
+      setTargetStudentId('me');
+      return;
     }
-  }, [currentStudentKey]);
+    const matchesStudent = studentsList.some((s) => s.key === currentStudentKey);
+    setTargetStudentId(matchesStudent ? currentStudentKey : 'me');
+  }, [currentStudentKey, studentsList]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,13 +62,16 @@ export default function AddAbsenceForm({
     let targetUser: { userId?: string; userName?: string; userEmail?: string } | undefined = undefined;
     if (targetStudentId !== 'me') {
       const found = studentsList.find(
-        (s) => s.userId === targetStudentId || s.userEmail === targetStudentId
+        (s) =>
+          s.key === targetStudentId ||
+          s.userId === targetStudentId ||
+          s.userEmail === targetStudentId
       );
-      if (found) {
+      if (found && (found.userId || found.userEmail)) {
         targetUser = {
-          userId: found.userId,
-          userName: found.userName,
-          userEmail: found.userEmail,
+          userId: found.userId || undefined,
+          userName: found.userName || undefined,
+          userEmail: found.userEmail || undefined,
         };
       }
     }
@@ -108,8 +114,8 @@ export default function AddAbsenceForm({
             >
               <option value="me">Para mí (mi cuenta personal)</option>
               {studentsList.map((s) => (
-                <option key={s.userId} value={s.userId}>
-                  {s.userName} ({s.userEmail})
+                <option key={s.key} value={s.key}>
+                  {s.userEmail ? `${s.userName} (${s.userEmail})` : s.userName}
                 </option>
               ))}
             </select>

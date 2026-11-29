@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { Trash2, X, Plus, Loader2 } from 'lucide-react';
 import { AbsenceRecord, ModuleAbsenceStats } from '@/types/absence';
 import { SUBJECT_MAP } from '@/data/scheduleData';
+import { calculateModuleStatsFromRecords } from '@/lib/absenceStats';
 import { getMyAbsencesAction, deleteAbsenceAction } from '@/app/actions/absences';
 import { toast } from 'sonner';
 
@@ -77,7 +78,8 @@ export default function MyAbsencesModal({
     setDeletingId(id);
 
     const previous = records;
-    setRecords((prev) => prev.filter((r) => r.id !== id));
+    const nextRecords = records.filter((r) => r.id !== id);
+    setRecords(nextRecords);
 
     startTransition(async () => {
       try {
@@ -88,11 +90,21 @@ export default function MyAbsencesModal({
           return;
         }
 
+        const nextStats = calculateModuleStatsFromRecords(nextRecords);
+        let nextTotal = 0;
+        let nextJustified = 0;
+        for (const r of nextRecords) {
+          nextTotal += r.hours;
+          if (r.justified) nextJustified += r.hours;
+        }
+        setStats(nextStats);
+        setTotalHours(Number(nextTotal.toFixed(2)));
+        setJustifiedHours(Number(Math.min(nextTotal, nextJustified).toFixed(2)));
+
         toast.success('Falta eliminada', {
           description: `Se ha retirado la falta de ${subjectName}.`,
         });
 
-        await loadMyData();
         if (onAbsenceDeleted) onAbsenceDeleted();
       } catch {
         setRecords(previous);

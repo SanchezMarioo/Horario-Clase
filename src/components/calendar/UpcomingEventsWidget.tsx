@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, memo } from 'react';
+import React, { useState, useMemo, memo, useRef } from 'react';
 import { AcademicEvent } from '@/types/calendar';
 import { SubjectId } from '@/types/schedule';
 import { SUBJECT_MAP } from '@/data/scheduleData';
@@ -11,8 +11,12 @@ import {
   ChevronRight,
   Calendar,
 } from 'lucide-react';
-import AddEventModal from './AddEventModal';
+import dynamic from 'next/dynamic';
+import { toast } from 'sonner';
 import { toggleEventCompleteAction } from '@/app/actions/calendar';
+import { compareAcademicEventsChronologically } from '@/lib/calendarUtils';
+
+const AddEventModal = dynamic(() => import('./AddEventModal'));
 
 interface UpcomingEventsWidgetProps {
   events: AcademicEvent[];
@@ -70,6 +74,7 @@ function UpcomingEventsWidgetComponent({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<AcademicEvent | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
+  const togglingIdsRef = useRef<Set<string>>(new Set());
 
   const visibleEvents = useMemo(() => {
     if (activeFilter === 'all') return events;
@@ -80,6 +85,7 @@ function UpcomingEventsWidgetComponent({
     ).padStart(2, '0')}`;
     return pool
       .filter((ev) => !ev.completed && ev.date >= todayIso && ev.subjectId === activeFilter)
+      .sort(compareAcademicEventsChronologically)
       .slice(0, 6);
   }, [activeFilter, events, allEvents]);
 
@@ -93,8 +99,18 @@ function UpcomingEventsWidgetComponent({
   const hasOverflow = visibleEvents.length > pageSize;
 
   const handleToggleComplete = async (id: string) => {
-    await toggleEventCompleteAction(id);
-    if (onRefresh) onRefresh();
+    if (togglingIdsRef.current.has(id)) return;
+    togglingIdsRef.current.add(id);
+    try {
+      const res = await toggleEventCompleteAction(id);
+      if (!res.success) {
+        toast.error('Error al actualizar estado', { description: res.error });
+        return;
+      }
+      if (onRefresh) onRefresh();
+    } finally {
+      togglingIdsRef.current.delete(id);
+    }
   };
 
   const activeModCode = activeFilter !== 'all' ? SUBJECT_MAP[activeFilter]?.code : null;
@@ -266,16 +282,18 @@ function UpcomingEventsWidgetComponent({
         </div>
       )}
 
-      <AddEventModal
-        isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setEditingEvent(null);
-        }}
-        onEventAdded={onRefresh}
-        isAdmin={isAdmin}
-        eventToEdit={editingEvent}
-      />
+      {isModalOpen && (
+        <AddEventModal
+          isOpen={isModalOpen}
+          onClose={() => {
+            setIsModalOpen(false);
+            setEditingEvent(null);
+          }}
+          onEventAdded={onRefresh}
+          isAdmin={isAdmin}
+          eventToEdit={editingEvent}
+        />
+      )}
     </section>
   );
 }

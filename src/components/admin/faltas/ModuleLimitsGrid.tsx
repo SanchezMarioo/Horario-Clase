@@ -67,14 +67,14 @@ export default function ModuleLimitsGrid({ stats }: ModuleLimitsGridProps) {
                   </td>
                   <td
                     className={`py-2.5 px-4 text-right font-mono-tabular font-bold ${
-                      modStat.remainingHours <= 0
+                      modStat.isLimitExceeded
                         ? 'text-[var(--sig-danger)]'
                         : modStat.remainingHours <= 2
                         ? 'text-[var(--sig-warn)]'
                         : 'text-[var(--ink-secondary)]'
                     }`}
                   >
-                    {modStat.remainingHours <= 0 ? 'Superado' : `Restan ${modStat.remainingHours}h`}
+                    {modStat.isLimitExceeded ? 'Superado' : `Restan ${modStat.remainingHours}h`}
                   </td>
                 </tr>
               );

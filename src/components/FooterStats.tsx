@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { memo } from 'react';
 
-export default function FooterStats() {
+function FooterStatsComponent() {
   return (
     <footer className="w-full max-w-[1440px] mt-6 pt-3 border-t border-[var(--rule-medium)] flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--ink-secondary)]">
       <div className="flex flex-wrap items-center gap-4">
@@ -41,3 +41,5 @@ export default function FooterStats() {
     </footer>
   );
 }
+
+export default memo(FooterStatsComponent);

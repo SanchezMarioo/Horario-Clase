@@ -25,11 +25,13 @@ export interface ModuleAbsenceStats {
   unjustifiedHours: number;
   remainingHours: number;
   percentageUsed: number;
-  status: 'safe' | 'warning' | 'danger'; // safe < 50%, warning 50-80%, danger > 80%
+  isLimitExceeded: boolean;
+  status: 'safe' | 'warning' | 'danger'; // safe < 50%, warning 50-80%, danger >= 80%
 }
 
 export interface StudentAbsenceSummary {
   userId: string;
+  clerkUserId?: string;
   userName: string;
   userEmail: string;
   totalHours: number;
@@ -40,4 +42,3 @@ export interface StudentAbsenceSummary {
   totalRecords: number;
   stats: ModuleAbsenceStats[];
 }
-

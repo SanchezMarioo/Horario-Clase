@@ -2,17 +2,14 @@ import React from 'react';
 import type { Metadata } from 'next';
 import { auth } from '@clerk/nextjs/server';
 import { redirect } from 'next/navigation';
-import { readAbsences } from '@/lib/absencesStore';
 import {
-  calculateModuleStatsFromRecords,
-  computeStudentSummariesFromRecords,
-} from '@/lib/absenceStats';
+  getStudentSummaries,
+  readAllAbsencesForAdmin,
+} from '@/lib/absencesStore';
+import { calculateModuleStatsFromRecords } from '@/lib/absenceStats';
 import { fetchPublicEvents } from '@/lib/calendarStore';
 import { fetchAdminsList, fetchPendingAdminRequestsList } from '@/lib/adminStore';
-import {
-  getAdminRole,
-  getCachedVerifiedUserEmail,
-} from '@/lib/adminAuth';
+import { getFreshAdminRole, getRequestVerifiedEmail } from '@/lib/adminAuth';
 import AdminDashboard from '@/components/admin/AdminDashboard';
 import AdminRequestCard from '@/components/admin/AdminRequestCard';
 
@@ -30,30 +27,33 @@ export default async function AdminPage() {
     redirect('/sign-in');
   }
 
-  const userEmail = await getCachedVerifiedUserEmail(userId);
+  const userEmail = await getRequestVerifiedEmail();
 
-  // Consulta única de rol (isAdmin + isSuper en 1 query)
-  const { isAdmin, isSuper } = await getAdminRole(userEmail);
+  // Consulta directa a DB sin caché compartida para evitar usar roles obsoletos en /admin
+  const { isAdmin, isSuper } = await getFreshAdminRole(userEmail);
 
   if (!isAdmin) {
-    return <AdminRequestCard userEmail={userEmail ?? undefined} userId={userId} />;
+    return <AdminRequestCard userEmail={userEmail ?? undefined} />;
   }
 
-  // Carga paralela sin cascadas ni lecturas duplicadas de la tabla Absence
-  const [initialRecords, initialEvents, initialAdmins, initialPendingRequests] =
-    await Promise.all([
-      readAbsences(),
-      fetchPublicEvents(),
-      fetchAdminsList(),
-      isSuper ? fetchPendingAdminRequestsList() : Promise.resolve([]),
-    ]);
+  const [
+    initialRecords,
+    initialSummaries,
+    initialEvents,
+    initialAdmins,
+    initialPendingRequests,
+  ] = await Promise.all([
+    readAllAbsencesForAdmin(500),
+    getStudentSummaries(),
+    fetchPublicEvents(),
+    isSuper ? fetchAdminsList() : Promise.resolve([]),
+    isSuper ? fetchPendingAdminRequestsList() : Promise.resolve([]),
+  ]);
 
-  // Calcular resúmenes y stats personales en memoria a partir de initialRecords
-  const initialSummaries = computeStudentSummariesFromRecords(initialRecords);
   const myRecords = initialRecords.filter(
     (r) =>
       r.createdBy === userId ||
-      Boolean(userEmail && r.createdByEmail?.toLowerCase() === userEmail)
+      Boolean(userEmail && r.createdByEmail?.trim().toLowerCase() === userEmail)
   );
   const initialStats = calculateModuleStatsFromRecords(myRecords);
 

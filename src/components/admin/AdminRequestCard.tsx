@@ -7,17 +7,16 @@ import { toast } from 'sonner';
 import {
   requestAdminAccessAction,
   getMyAdminRequestStatusAction,
-  AdminRequestItem,
+  MyAdminRequestStatus,
 } from '@/app/actions/admins';
 
 interface AdminRequestCardProps {
   userEmail?: string;
-  userId: string;
 }
 
-export default function AdminRequestCard({ userEmail, userId }: AdminRequestCardProps) {
+export default function AdminRequestCard({ userEmail }: AdminRequestCardProps) {
   const [reason, setReason] = useState('');
-  const [requestStatus, setRequestStatus] = useState<AdminRequestItem | null>(null);
+  const [requestStatus, setRequestStatus] = useState<MyAdminRequestStatus | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(true);
   const [isPending, startTransition] = useTransition();
 
@@ -40,7 +39,7 @@ export default function AdminRequestCard({ userEmail, userId }: AdminRequestCard
     e.preventDefault();
 
     startTransition(async () => {
-      const res = await requestAdminAccessAction(reason);
+      const res = await requestAdminAccessAction(reason.trim() ? reason.trim() : undefined);
       if (!res.success) {
         toast.error('Error al enviar la solicitud', {
           description: res.error || 'No se pudo registrar la solicitud.',
@@ -65,7 +64,7 @@ export default function AdminRequestCard({ userEmail, userId }: AdminRequestCard
           Acceso al panel de administración
         </h1>
         <p className="text-xs text-[var(--ink-secondary)] mt-1.5 leading-relaxed">
-          La cuenta <strong className="font-mono-tabular text-[var(--ink-primary)]">{userEmail || userId}</strong> requiere aprobación previa de un superadministrador de DM2A.
+          La cuenta <strong className="font-mono-tabular text-[var(--ink-primary)]">{userEmail || 'tu cuenta'}</strong> requiere aprobación previa de un superadministrador de DM2A.
         </p>
       </div>
 

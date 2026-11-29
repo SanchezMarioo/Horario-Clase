@@ -42,9 +42,9 @@ model Absence {
   userEmail String?  // Email del usuario que registró la falta
   createdAt DateTime @default(now())
 
-  @@index([subjectId])
-  @@index([date(sort: Desc)])
-  @@index([userId, date])
+  @@index([createdAt(sort: Desc), date(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc), date(sort: Desc)])
+  @@index([userEmail, createdAt(sort: Desc), date(sort: Desc)])
   @@index([userId, subjectId, justified])
   @@index([userEmail, subjectId, justified])
 }

@@ -1,7 +1,9 @@
+import 'server-only';
 import { auth } from '@clerk/nextjs/server';
-import { getAdminRole, getCachedVerifiedUserEmail } from '@/lib/adminAuth';
+import { getAdminRole, getRequestVerifiedEmail } from '@/lib/adminAuth';
 import { calculateAbsenceStats } from '@/lib/absencesStore';
-import { computeUpcomingEvents, fetchPublicEvents } from '@/lib/calendarStore';
+import { EMPTY_STATS_MAP, statsListToMap } from '@/lib/absenceStats';
+import { fetchPublicEvents } from '@/lib/calendarStore';
 import { ModuleAbsenceStats } from '@/types/absence';
 import { AcademicEvent } from '@/types/calendar';
 import { SubjectId } from '@/types/schedule';
@@ -9,43 +11,41 @@ import { SubjectId } from '@/types/schedule';
 export interface HomeDashboardData {
   statsMap: Record<SubjectId, ModuleAbsenceStats>;
   allEvents: AcademicEvent[];
-  upcomingEvents: AcademicEvent[];
   isAdmin: boolean;
   userId: string | null;
 }
 
 /**
- * Carga todo el estado inicial de `/` sin cascadas:
- * - Eventos públicos cacheados en memoria + invalidados al mutar
- * - Correo verificado cacheado por userId (evita esperar a la API de Clerk en serie)
- * - Estadísticas 12% agregadas en SQL (groupBy) + cacheadas con tag
- * - Rol admin en RAM (mapa cacheado)
+ * Carga el estado inicial de `/` en un solo paso paralelo.
+ * Visitantes sin sesión solo leen eventos cacheados en memoria (`EMPTY_STATS_MAP`, 0 consultas de usuario/faltas).
  */
 export async function loadHomeDashboardData(): Promise<HomeDashboardData> {
   const { userId } = await auth();
 
+  if (!userId) {
+    const allEvents = await fetchPublicEvents();
+    return {
+      statsMap: EMPTY_STATS_MAP,
+      allEvents,
+      isAdmin: false,
+      userId: null,
+    };
+  }
+
   const [allEvents, userEmail] = await Promise.all([
     fetchPublicEvents(),
-    userId ? getCachedVerifiedUserEmail(userId) : Promise.resolve(null),
+    getRequestVerifiedEmail(),
   ]);
 
   const [statsList, role] = await Promise.all([
-    userId ? calculateAbsenceStats(userId, false, userEmail) : calculateAbsenceStats(null),
+    calculateAbsenceStats(userId, userEmail),
     userEmail ? getAdminRole(userEmail) : Promise.resolve({ isAdmin: false, isSuper: false }),
   ]);
 
-  const statsMap = statsList.reduce((acc, stat) => {
-    acc[stat.subjectId] = stat;
-    return acc;
-  }, {} as Record<SubjectId, ModuleAbsenceStats>);
-
-  const upcomingEvents = computeUpcomingEvents(allEvents, 3);
-
   return {
-    statsMap,
+    statsMap: statsListToMap(statsList),
     allEvents,
-    upcomingEvents,
     isAdmin: role.isAdmin,
-    userId: userId ?? null,
+    userId,
   };
 }

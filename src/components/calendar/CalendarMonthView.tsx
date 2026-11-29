@@ -14,13 +14,15 @@ import {
   Check,
   ArrowUpRight,
 } from 'lucide-react';
-import AddEventModal from './AddEventModal';
+import dynamic from 'next/dynamic';
 import {
   deleteEventAction,
   moveEventDateAction,
   toggleEventCompleteAction,
 } from '@/app/actions/calendar';
 import { toast } from 'sonner';
+
+const AddEventModal = dynamic(() => import('./AddEventModal'));
 
 interface CalendarMonthViewProps {
   events: AcademicEvent[];
@@ -296,19 +298,28 @@ export default function CalendarMonthView({
     });
   };
 
+  const togglingIdsRef = React.useRef<Set<string>>(new Set());
+
   const handleToggle = async (id: string) => {
+    if (togglingIdsRef.current.has(id)) return;
+    togglingIdsRef.current.add(id);
+
     const previous = localEvents;
     setLocalEvents((prev) =>
       prev.map((e) => (e.id === id ? { ...e, completed: !e.completed } : e))
     );
-    const res = await toggleEventCompleteAction(id);
-    if (!res.success) {
-      setLocalEvents(previous);
-      toast.error('Error al actualizar estado', { description: res.error });
-      return;
+    try {
+      const res = await toggleEventCompleteAction(id);
+      if (!res.success) {
+        setLocalEvents(previous);
+        toast.error('Error al actualizar estado', { description: res.error });
+        return;
+      }
+      toast.success(res.data ? 'Marcado como completado' : 'Marcado como pendiente');
+      if (onRefresh) onRefresh();
+    } finally {
+      togglingIdsRef.current.delete(id);
     }
-    toast.success(res.data ? 'Marcado como completado' : 'Marcado como pendiente');
-    if (onRefresh) onRefresh();
   };
 
   const handleMoveEvent = async (ev: AcademicEvent, targetDateStr: string) => {
@@ -637,14 +648,9 @@ export default function CalendarMonthView({
               return (
                 <div
                   key={cell.key}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setSelectedDateStr(cell.dateStr)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setSelectedDateStr(cell.dateStr);
-                    }
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest('button')) return;
+                    setSelectedDateStr(cell.dateStr);
                   }}
                   onDoubleClick={() => {
                     setSelectedDateStr(cell.dateStr);
@@ -686,8 +692,12 @@ export default function CalendarMonthView({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1 w-full">
-                    <span
-                      className={`font-mono-tabular text-xs font-bold leading-none px-1.5 py-1 rounded-[2px] ${
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDateStr(cell.dateStr)}
+                      aria-label={`Seleccionar día ${cell.dateStr}`}
+                      aria-pressed={isSelected}
+                      className={`font-mono-tabular text-xs font-bold leading-none px-1.5 py-1 rounded-[2px] cursor-pointer ${
                         isToday
                           ? 'bg-[var(--sig-active)] text-[var(--sig-active-ink)]'
                           : isSelected
@@ -698,7 +708,7 @@ export default function CalendarMonthView({
                       }`}
                     >
                       {cell.dayNumber}
-                    </span>
+                    </button>
 
                     <div className="flex items-center gap-1">
                       {dayEvents.length > 0 && (
@@ -989,17 +999,19 @@ export default function CalendarMonthView({
         </aside>
       </div>
 
-      <AddEventModal
-        isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setEditingEvent(null);
-        }}
-        onEventAdded={onRefresh}
-        defaultDate={selectedDateStr}
-        isAdmin={isAdmin}
-        eventToEdit={editingEvent}
-      />
+      {isModalOpen && (
+        <AddEventModal
+          isOpen={isModalOpen}
+          onClose={() => {
+            setIsModalOpen(false);
+            setEditingEvent(null);
+          }}
+          onEventAdded={onRefresh}
+          defaultDate={selectedDateStr}
+          isAdmin={isAdmin}
+          eventToEdit={editingEvent}
+        />
+      )}
     </div>
   );
 }

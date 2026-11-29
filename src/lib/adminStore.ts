@@ -1,3 +1,4 @@
+import 'server-only';
 import { unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { CACHE_TAGS } from '@/lib/cacheTags';
@@ -14,12 +15,17 @@ export type AdminItem = {
 
 export type AdminRequestItem = {
   id: string;
-  userId: string;
   userEmail: string;
   userName: string | null;
   reason: string | null;
   status: string;
-  reviewedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type MyAdminRequestStatus = {
+  status: string;
+  reason: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -28,6 +34,7 @@ export const fetchAdminsList = unstable_cache(
   async (): Promise<AdminItem[]> => {
     const dbAdmins = await prisma.appAdmin.findMany({
       orderBy: { createdAt: 'desc' },
+      take: 100,
       select: {
         id: true,
         email: true,
@@ -56,7 +63,7 @@ export const fetchAdminsList = unstable_cache(
         .filter(Boolean);
 
       for (const envEmail of envList) {
-        if (!list.some((a) => a.email === envEmail)) {
+        if (!list.some((a) => a.email.trim().toLowerCase() === envEmail)) {
           list.unshift({
             id: `env-${envEmail}`,
             email: envEmail,
@@ -83,14 +90,13 @@ export const fetchPendingAdminRequestsList = unstable_cache(
     const requests = await prisma.adminRequest.findMany({
       where: { status: 'pending' },
       orderBy: { createdAt: 'desc' },
+      take: 100,
       select: {
         id: true,
-        userId: true,
         userEmail: true,
         userName: true,
         reason: true,
         status: true,
-        reviewedBy: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -98,17 +104,15 @@ export const fetchPendingAdminRequestsList = unstable_cache(
 
     return requests.map((r) => ({
       id: r.id,
-      userId: r.userId,
       userEmail: r.userEmail,
       userName: r.userName,
       reason: r.reason,
       status: r.status,
-      reviewedBy: r.reviewedBy,
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),
     }));
   },
-  ['admin-pending-requests-v1'],
+  ['admin-pending-requests-v2'],
   {
     revalidate: 300,
     tags: [CACHE_TAGS.adminRequests],

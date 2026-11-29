@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useTransition } from 'react';
+import dynamic from 'next/dynamic';
 import { AbsenceRecord, ModuleAbsenceStats, StudentAbsenceSummary } from '@/types/absence';
 import { AcademicEvent } from '@/types/calendar';
 import { SubjectId } from '@/types/schedule';
@@ -30,11 +31,22 @@ import AbsenceMetricsCards from './faltas/AbsenceMetricsCards';
 import ModuleLimitsGrid from './faltas/ModuleLimitsGrid';
 import AddAbsenceForm from './faltas/AddAbsenceForm';
 import AbsenceHistoryTable from './faltas/AbsenceHistoryTable';
-import CalendarMonthView from '@/components/calendar/CalendarMonthView';
-import AddAdminForm from './admins/AddAdminForm';
-import AdminListTable from './admins/AdminListTable';
-import AdminPendingRequests from './admins/AdminPendingRequests';
 import { ArrowLeft } from 'lucide-react';
+
+const CalendarMonthView = dynamic(
+  () => import('@/components/calendar/CalendarMonthView'),
+  {
+    loading: () => (
+      <div className="w-full py-10 text-center font-mono-tabular text-xs text-[var(--ink-muted)]">
+        Cargando calendario académico...
+      </div>
+    ),
+  }
+);
+
+const AddAdminForm = dynamic(() => import('./admins/AddAdminForm'));
+const AdminListTable = dynamic(() => import('./admins/AdminListTable'));
+const AdminPendingRequests = dynamic(() => import('./admins/AdminPendingRequests'));
 
 interface AdminDashboardProps {
   initialRecords: AbsenceRecord[];
@@ -72,30 +84,23 @@ export default function AdminDashboard({
   const [selectedFilter, setSelectedFilter] = useState<'all' | SubjectId>('all');
 
   const [isPending, startTransition] = useTransition();
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     setRecords(initialRecords);
-  }, [initialRecords]);
-
-  useEffect(() => {
     setStats(initialStats);
-  }, [initialStats]);
-
-  useEffect(() => {
     setSummaries(initialSummaries);
-  }, [initialSummaries]);
-
-  useEffect(() => {
     setEvents(initialEvents);
-  }, [initialEvents]);
-
-  useEffect(() => {
     setAdmins(initialAdmins);
-  }, [initialAdmins]);
-
-  useEffect(() => {
     setPendingRequests(initialPendingRequests);
-  }, [initialPendingRequests]);
+  }, [
+    initialRecords,
+    initialStats,
+    initialSummaries,
+    initialEvents,
+    initialAdmins,
+    initialPendingRequests,
+  ]);
 
   const reloadSummaries = async () => {
     const res = await getStudentSummariesAction();
@@ -119,21 +124,47 @@ export default function AdminDashboard({
   };
 
   const distinctStudents = React.useMemo(() => {
-    const map = new Map<string, { userId: string; userName: string; userEmail: string }>();
+    const map = new Map<
+      string,
+      { key: string; userId?: string; userName: string; userEmail: string }
+    >();
     for (const s of summaries) {
-      map.set(s.userId, { userId: s.userId, userName: s.userName, userEmail: s.userEmail });
+      map.set(s.userId, {
+        key: s.userId,
+        userId: s.clerkUserId,
+        userName: s.userName,
+        userEmail: s.userEmail,
+      });
     }
     for (const r of records) {
-      const key = r.createdBy || r.createdByEmail || 'anonimo';
-      if (!map.has(key)) {
-        map.set(key, {
-          userId: key,
-          userName: r.createdByName || 'Estudiante',
-          userEmail: r.createdByEmail || '',
-        });
+      const normalizedEmail = r.createdByEmail?.trim().toLowerCase() || '';
+      const key = r.createdBy || normalizedEmail || 'anonimo';
+      const existing =
+        map.get(key) ||
+        (normalizedEmail
+          ? Array.from(map.values()).find(
+              (item) => item.userEmail.trim().toLowerCase() === normalizedEmail
+            )
+          : undefined);
+      if (!existing) {
+        if (r.createdBy || normalizedEmail) {
+          map.set(key, {
+            key,
+            userId: r.createdBy,
+            userName: r.createdByName || 'Estudiante',
+            userEmail: r.createdByEmail || '',
+          });
+        }
+      } else {
+        if (r.createdBy && !existing.userId) {
+          existing.userId = r.createdBy;
+        }
+        if (normalizedEmail && !existing.userEmail) {
+          existing.userEmail = r.createdByEmail || normalizedEmail;
+        }
       }
     }
-    return Array.from(map.values());
+    return Array.from(map.values()).filter((s) => Boolean(s.userId || s.userEmail));
   }, [summaries, records]);
 
   const handleAddAbsence = async (data: {
@@ -144,30 +175,29 @@ export default function AdminDashboard({
     notes?: string;
     targetUser?: { userId?: string; userName?: string; userEmail?: string };
   }): Promise<boolean> => {
-    return new Promise((resolve) => {
-      startTransition(async () => {
-        const res = await addAbsenceAction(data, data.targetUser);
+    setIsSubmitting(true);
+    try {
+      const res = await addAbsenceAction(data, data.targetUser);
 
-        if (!res.success || !res.data) {
-          toast.error('Error al registrar la falta', {
-            description: res.error || 'Verifica los datos e inténtalo de nuevo.',
-          });
-          resolve(false);
-          return;
-        }
-
-        const updated = [res.data, ...records];
-        setRecords(updated);
-        await reloadSummaries();
-
-        const modName =
-          SUBJECT_MODULES.find((m) => m.id === data.subjectId)?.name || 'Módulo';
-        toast.success('Falta registrada', {
-          description: `${data.hours}h en ${modName} para ${res.data.createdByName || 'el alumno'}.`,
+      if (!res.success || !res.data) {
+        toast.error('Error al registrar la falta', {
+          description: res.error || 'Verifica los datos e inténtalo de nuevo.',
         });
-        resolve(true);
+        return false;
+      }
+
+      setRecords((prev) => [res.data!, ...prev]);
+      await reloadSummaries();
+
+      const modName =
+        SUBJECT_MODULES.find((m) => m.id === data.subjectId)?.name || 'Módulo';
+      toast.success('Falta registrada', {
+        description: `${data.hours}h en ${modName} para ${res.data.createdByName || res.data.createdByEmail || 'el alumno'}.`,
       });
-    });
+      return true;
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleDeleteAbsence = async (id: string, subjectName: string) => {
@@ -209,23 +239,23 @@ export default function AdminDashboard({
   };
 
   const handleAddAdmin = async (email: string, name?: string): Promise<boolean> => {
-    return new Promise((resolve) => {
-      startTransition(async () => {
-        const res = await addAdminAction({ email, name });
+    setIsSubmitting(true);
+    try {
+      const res = await addAdminAction({ email, name });
 
-        if (!res.success || !res.data) {
-          toast.error('Error al añadir administrador', {
-            description: res.error || 'Verifica los datos ingresados.',
-          });
-          resolve(false);
-          return;
-        }
+      if (!res.success || !res.data) {
+        toast.error('Error al añadir administrador', {
+          description: res.error || 'Verifica los datos ingresados.',
+        });
+        return false;
+      }
 
-        setAdmins([res.data, ...admins]);
-        toast.success(res.message || 'Administrador registrado');
-        resolve(true);
-      });
-    });
+      setAdmins((prev) => [res.data!, ...prev]);
+      toast.success(res.message || 'Administrador registrado');
+      return true;
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleRemoveAdmin = (adm: AdminItem) => {
@@ -290,32 +320,54 @@ export default function AdminDashboard({
   const handleRejectRequest = async (requestId: string, targetEmail: string) => {
     setPendingRequests((prev) => prev.filter((r) => r.id !== requestId));
 
-    toast.info(`Solicitud de ${targetEmail} rechazada`, {
-      id: 'admin-req-toast',
-      duration: 2000,
-    });
-
     try {
-      await rejectAdminRequestAction(requestId);
+      const res = await rejectAdminRequestAction(requestId);
+      if (!res.success) {
+        toast.error('Error al rechazar', {
+          id: 'admin-req-toast',
+          description: res.error,
+        });
+        reloadRequests();
+        return;
+      }
+
+      toast.info(`Solicitud de ${targetEmail} rechazada`, {
+        id: 'admin-req-toast',
+        duration: 2000,
+      });
     } catch {
+      toast.error('Error al procesar el rechazo', { id: 'admin-req-toast' });
       reloadRequests();
     }
   };
 
   const isAllStudents = selectedStudentKey === 'all';
+  const normalizedSelectedKey = selectedStudentKey.trim().toLowerCase();
+  const normalizedAdminEmail = userEmail?.trim().toLowerCase();
 
   const selectedStudentSummary = summaries.find(
-    (s) => s.userId === selectedStudentKey || s.userEmail === selectedStudentKey
+    (s) =>
+      s.userId === selectedStudentKey ||
+      s.clerkUserId === selectedStudentKey ||
+      s.userEmail.trim().toLowerCase() === normalizedSelectedKey ||
+      Boolean(
+        adminUserId &&
+          selectedStudentKey === adminUserId &&
+          normalizedAdminEmail &&
+          s.userEmail.trim().toLowerCase() === normalizedAdminEmail
+      )
   );
 
-  const selectedEmailLower = selectedStudentSummary?.userEmail?.trim().toLowerCase();
+  const selectedEmailLower =
+    selectedStudentSummary?.userEmail?.trim().toLowerCase() ||
+    (adminUserId && selectedStudentKey === adminUserId ? normalizedAdminEmail : undefined);
 
   const activeRecords = isAllStudents
     ? records
     : records.filter(
         (r) =>
           r.createdBy === selectedStudentKey ||
-          r.createdByEmail === selectedStudentKey ||
+          r.createdByEmail?.trim().toLowerCase() === normalizedSelectedKey ||
           Boolean(selectedEmailLower && r.createdByEmail?.trim().toLowerCase() === selectedEmailLower)
       );
 
@@ -354,6 +406,7 @@ export default function AdminDashboard({
         eventCount={events.length}
         adminCount={admins.length}
         pendingRequestCount={pendingRequests.length}
+        isSuperAdmin={isSuperAdmin}
       />
 
       {activeSection === 'faltas' && (
@@ -382,12 +435,16 @@ export default function AdminDashboard({
                   <option value={adminUserId}>Mis faltas personales</option>
                 )}
                 {distinctStudents
-                  .filter((s) => s.userId !== adminUserId)
+                  .filter(
+                    (s) =>
+                      s.userId !== adminUserId &&
+                      !(userEmail && s.userEmail.trim().toLowerCase() === userEmail.trim().toLowerCase())
+                  )
                   .map((s) => {
-                    const sum = summaries.find((sm) => sm.userId === s.userId);
+                    const sum = summaries.find((sm) => sm.userId === s.key);
                     const hoursText = sum ? `${sum.totalHours}h` : '0h';
                     return (
-                      <option key={s.userId} value={s.userId}>
+                      <option key={s.key} value={s.key}>
                         {s.userName} ({hoursText})
                       </option>
                     );
@@ -479,7 +536,7 @@ export default function AdminDashboard({
             <div className="lg:col-span-1">
               <AddAbsenceForm
                 onAddAbsence={handleAddAbsence}
-                isPending={isPending}
+                isPending={isPending || isSubmitting}
                 studentsList={distinctStudents}
                 currentStudentKey={selectedStudentKey}
               />
@@ -490,14 +547,15 @@ export default function AdminDashboard({
                 selectedFilter={selectedFilter}
                 onFilterChange={setSelectedFilter}
                 selectedStudent={selectedStudentKey}
+                selectedStudentEmail={selectedEmailLower}
                 onStudentChange={setSelectedStudentKey}
                 studentsList={distinctStudents.map((s) => ({
-                  key: s.userId,
-                  label: `${s.userName} (${s.userEmail})`,
+                  key: s.key,
+                  label: s.userEmail ? `${s.userName} (${s.userEmail})` : s.userName,
                 }))}
                 onDeleteAbsence={handleDeleteAbsence}
                 deletingIds={deletingIds}
-                isPending={isPending}
+                isPending={isPending || isSubmitting}
                 showStudentColumn={isAllStudents}
               />
             </div>
@@ -513,29 +571,28 @@ export default function AdminDashboard({
         />
       )}
 
-      {activeSection === 'admins' && (
+      {isSuperAdmin && activeSection === 'admins' && (
         <section className="flex flex-col gap-5">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {isSuperAdmin && (
-              <AddAdminForm onAddAdmin={handleAddAdmin} isPending={isPending} />
-            )}
-            <div className={isSuperAdmin ? 'lg:col-span-2' : 'lg:col-span-3'}>
+            <AddAdminForm
+              onAddAdmin={handleAddAdmin}
+              isPending={isPending || isSubmitting}
+            />
+            <div className="lg:col-span-2">
               <AdminListTable
                 admins={admins}
                 currentUserEmail={userEmail}
                 onRemoveAdmin={handleRemoveAdmin}
-                isPending={isPending}
+                isPending={isPending || isSubmitting}
                 canManage={isSuperAdmin}
               />
             </div>
-            {isSuperAdmin && (
-              <AdminPendingRequests
-                requests={pendingRequests}
-                onApprove={handleApproveRequest}
-                onReject={handleRejectRequest}
-                onRefresh={reloadRequests}
-              />
-            )}
+            <AdminPendingRequests
+              requests={pendingRequests}
+              onApprove={handleApproveRequest}
+              onReject={handleRejectRequest}
+              onRefresh={reloadRequests}
+            />
           </div>
         </section>
       )}

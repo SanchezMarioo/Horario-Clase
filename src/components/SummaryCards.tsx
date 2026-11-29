@@ -147,7 +147,7 @@ function SummaryCardsComponent({
 
             const rightLabel = !stat
               ? `Tope ${mod.tableBadge.replace('Máx ', '')}`
-              : stat.remainingHours <= 0
+              : stat.isLimitExceeded
               ? 'LÍMITE SUPERADO'
               : used === 0
               ? `0 / ${formatHours(maxNumeric, true)}h`
