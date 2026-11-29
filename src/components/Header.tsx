@@ -14,6 +14,9 @@ interface HeaderProps {
   totalAbsenceHours?: number;
   onOpenMyAbsences?: () => void;
   onOpenAddAbsence?: () => void;
+  onPreloadCalendar?: () => void;
+  onPreloadMyAbsences?: () => void;
+  onPreloadAddAbsence?: () => void;
 }
 
 export default function Header({
@@ -25,6 +28,9 @@ export default function Header({
   totalAbsenceHours = 0,
   onOpenMyAbsences,
   onOpenAddAbsence,
+  onPreloadCalendar,
+  onPreloadMyAbsences,
+  onPreloadAddAbsence,
 }: HeaderProps) {
   const { isSignedIn, isLoaded } = useAuth();
 
@@ -76,6 +82,8 @@ export default function Header({
             role="tab"
             aria-selected={activeTab === 'calendario'}
             onClick={() => onTabChange('calendario')}
+            onMouseEnter={onPreloadCalendar}
+            onFocus={onPreloadCalendar}
             className={`inline-flex items-center gap-1.5 pb-1.5 sm:pb-1 text-xs sm:text-[13px] transition-colors duration-100 cursor-pointer whitespace-nowrap border-b-2 -mb-[1px] ${
               activeTab === 'calendario'
                 ? 'border-[var(--sig-active)] text-[var(--ink-primary)] font-bold'
@@ -97,6 +105,8 @@ export default function Header({
             <button
               type="button"
               onClick={onOpenMyAbsences}
+              onMouseEnter={onPreloadMyAbsences}
+              onFocus={onPreloadMyAbsences}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] bg-[var(--bg-panel)] hover:bg-[var(--bg-elevated)] border border-[var(--rule-medium)] hover:border-[var(--rule-strong)] text-[var(--ink-primary)] text-xs font-semibold transition-colors duration-100 cursor-pointer"
             >
               <ClipboardList size={14} className="text-[var(--ink-secondary)]" />
@@ -118,6 +128,8 @@ export default function Header({
               type="button"
               data-primary-action="true"
               onClick={onOpenAddAbsence}
+              onMouseEnter={onPreloadAddAbsence}
+              onFocus={onPreloadAddAbsence}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[2px] bg-[var(--sig-active)] hover:bg-[var(--sig-active-hover)] text-[var(--sig-active-ink)] border border-[var(--sig-active)] text-xs font-bold transition-colors duration-100 cursor-pointer"
             >
               <Plus size={14} strokeWidth={2.5} />

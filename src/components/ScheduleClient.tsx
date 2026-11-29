@@ -23,24 +23,21 @@ import { getMyStatsAction } from '@/app/actions/absences';
 import { getEventsAction } from '@/app/actions/calendar';
 import { useAuth } from '@clerk/nextjs';
 
-const CalendarMonthView = dynamic(
-  () => import('@/components/calendar/CalendarMonthView'),
-  {
-    loading: () => (
-      <div className="w-full py-10 text-center font-mono-tabular text-xs text-[var(--ink-muted)]">
-        Cargando calendario académico...
-      </div>
-    ),
-  }
-);
+const loadCalendarMonthView = () => import('@/components/calendar/CalendarMonthView');
+const loadAddAbsenceModal = () => import('@/components/absences/AddAbsenceModal');
+const loadMyAbsencesModal = () => import('@/components/absences/MyAbsencesModal');
 
-const AddAbsenceModal = dynamic(
-  () => import('@/components/absences/AddAbsenceModal')
-);
+const CalendarMonthView = dynamic(loadCalendarMonthView, {
+  loading: () => (
+    <div className="w-full py-10 text-center font-mono-tabular text-xs text-[var(--ink-muted)]">
+      Cargando calendario académico...
+    </div>
+  ),
+});
 
-const MyAbsencesModal = dynamic(
-  () => import('@/components/absences/MyAbsencesModal')
-);
+const AddAbsenceModal = dynamic(loadAddAbsenceModal);
+
+const MyAbsencesModal = dynamic(loadMyAbsencesModal);
 
 interface ScheduleClientProps {
   initialData: HomeDashboardData;
@@ -121,6 +118,34 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
     }
   }, [isLoaded, userId, refreshDashboard]);
 
+  const preloadCalendar = useCallback(() => {
+    void loadCalendarMonthView();
+  }, []);
+
+  const preloadMyAbsences = useCallback(() => {
+    void loadMyAbsencesModal();
+  }, []);
+
+  const preloadAddAbsence = useCallback(() => {
+    void loadAddAbsenceModal();
+  }, []);
+
+  useEffect(() => {
+    const preloadDeferredChunks = () => {
+      void loadCalendarMonthView();
+      void loadMyAbsencesModal();
+      void loadAddAbsenceModal();
+    };
+
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      const idleId = window.requestIdleCallback(preloadDeferredChunks, { timeout: 1200 });
+      return () => window.cancelIdleCallback(idleId);
+    }
+
+    const timer = setTimeout(preloadDeferredChunks, 600);
+    return () => clearTimeout(timer);
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && activeFilter !== 'all') {
@@ -151,6 +176,9 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
         totalAbsenceHours={totalAbsenceHours}
         onOpenMyAbsences={() => setIsMyAbsencesOpen(true)}
         onOpenAddAbsence={() => setIsAddAbsenceOpen(true)}
+        onPreloadCalendar={preloadCalendar}
+        onPreloadMyAbsences={preloadMyAbsences}
+        onPreloadAddAbsence={preloadAddAbsence}
       />
 
       {activeTab === 'horario' ? (

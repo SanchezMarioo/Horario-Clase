@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, memo, useRef } from 'react';
+import React, { useState, useMemo, memo, useRef, useEffect } from 'react';
 import { AcademicEvent } from '@/types/calendar';
 import { SubjectId } from '@/types/schedule';
 import { SUBJECT_MAP } from '@/data/scheduleData';
@@ -16,7 +16,8 @@ import { toast } from 'sonner';
 import { toggleEventCompleteAction } from '@/app/actions/calendar';
 import { compareAcademicEventsChronologically } from '@/lib/calendarUtils';
 
-const AddEventModal = dynamic(() => import('./AddEventModal'));
+const loadAddEventModal = () => import('./AddEventModal');
+const AddEventModal = dynamic(loadAddEventModal);
 
 interface UpcomingEventsWidgetProps {
   events: AcademicEvent[];
@@ -75,6 +76,12 @@ function UpcomingEventsWidgetComponent({
   const [editingEvent, setEditingEvent] = useState<AcademicEvent | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const togglingIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (isAdmin) {
+      void loadAddEventModal();
+    }
+  }, [isAdmin]);
 
   const visibleEvents = useMemo(() => {
     if (activeFilter === 'all') return events;

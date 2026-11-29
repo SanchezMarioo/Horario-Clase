@@ -1,6 +1,6 @@
 import 'server-only';
 import { auth } from '@clerk/nextjs/server';
-import { getAdminRole, getRequestVerifiedEmail } from '@/lib/adminAuth';
+import { getAdminRole, getReadOnlyVerifiedEmail } from '@/lib/adminAuth';
 import { calculateAbsenceStats } from '@/lib/absencesStore';
 import { EMPTY_STATS_MAP, statsListToMap } from '@/lib/absenceStats';
 import { fetchPublicEvents } from '@/lib/calendarStore';
@@ -20,7 +20,7 @@ export interface HomeDashboardData {
  * Visitantes sin sesión solo leen eventos cacheados en memoria (`EMPTY_STATS_MAP`, 0 consultas de usuario/faltas).
  */
 export async function loadHomeDashboardData(): Promise<HomeDashboardData> {
-  const { userId } = await auth();
+  const { userId, sessionClaims } = await auth();
 
   if (!userId) {
     const allEvents = await fetchPublicEvents();
@@ -34,7 +34,7 @@ export async function loadHomeDashboardData(): Promise<HomeDashboardData> {
 
   const [allEvents, userEmail] = await Promise.all([
     fetchPublicEvents(),
-    getRequestVerifiedEmail(),
+    getReadOnlyVerifiedEmail(userId, sessionClaims as Record<string, unknown> | undefined),
   ]);
 
   const [statsList, role] = await Promise.all([

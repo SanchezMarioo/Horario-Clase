@@ -22,7 +22,8 @@ import {
 } from '@/app/actions/calendar';
 import { toast } from 'sonner';
 
-const AddEventModal = dynamic(() => import('./AddEventModal'));
+const loadAddEventModal = () => import('./AddEventModal');
+const AddEventModal = dynamic(loadAddEventModal);
 
 interface CalendarMonthViewProps {
   events: AcademicEvent[];
@@ -153,6 +154,12 @@ export default function CalendarMonthView({
   useEffect(() => {
     setLocalEvents(events);
   }, [events]);
+
+  useEffect(() => {
+    if (isAdmin) {
+      void loadAddEventModal();
+    }
+  }, [isAdmin]);
 
   const effectiveSubjectFilter = activeSubjectFilter ?? localSubjectFilter;
   const setEffectiveSubjectFilter = (id: 'all' | SubjectId) => {

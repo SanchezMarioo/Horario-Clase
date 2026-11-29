@@ -26,7 +26,7 @@ import {
 import { prisma } from '@/lib/prisma';
 import {
   getCurrentUserAuth,
-  getRequestVerifiedEmail,
+  getReadOnlyVerifiedEmail,
   verifyAdminAuth,
 } from '@/lib/adminAuth';
 import {
@@ -208,13 +208,16 @@ export async function getMyStatsAction(): Promise<
   ActionResponse<Record<SubjectId, ModuleAbsenceStats>>
 > {
   return runAction(async () => {
-    const { userId } = await auth();
+    const { userId, sessionClaims } = await auth();
     if (!userId) {
       return EMPTY_STATS_MAP;
     }
 
     checkRateLimit(`absences:stats:${userId}`, 60, 60_000);
-    const userEmail = await getRequestVerifiedEmail();
+    const userEmail = await getReadOnlyVerifiedEmail(
+      userId,
+      sessionClaims as Record<string, unknown> | undefined
+    );
     const statsList = await calculateAbsenceStats(userId, userEmail);
     return statsListToMap(statsList);
   }, 'Error al actualizar estadísticas');
@@ -233,7 +236,7 @@ export async function getMyAbsencesAction(): Promise<
   }>
 > {
   return runAction(async () => {
-    const { userId } = await auth();
+    const { userId, sessionClaims } = await auth();
     if (!userId) {
       return {
         records: [],
@@ -246,7 +249,10 @@ export async function getMyAbsencesAction(): Promise<
 
     checkRateLimit(`absences:my:${userId}`, 60, 60_000);
 
-    const userEmail = await getRequestVerifiedEmail();
+    const userEmail = await getReadOnlyVerifiedEmail(
+      userId,
+      sessionClaims as Record<string, unknown> | undefined
+    );
     const records = await readUserAbsences(userId, userEmail ?? undefined);
     const stats = calculateModuleStatsFromRecords(records);
 
