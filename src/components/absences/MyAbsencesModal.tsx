@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth, useUser } from '@clerk/nextjs';
-import Link from 'next/link';
 import { Trash2, X, Plus, Loader2 } from 'lucide-react';
 import { AbsenceRecord, ModuleAbsenceStats } from '@/types/absence';
 import { SUBJECT_MAP } from '@/data/scheduleData';
@@ -179,12 +178,12 @@ export default function MyAbsencesModal({
               >
                 Cerrar
               </button>
-              <Link
+              <a
                 href="/sign-in"
                 className="px-4 py-2 rounded-[2px] bg-[var(--sig-active)] hover:bg-[var(--sig-active-hover)] text-[var(--sig-active-ink)] text-xs font-bold transition-colors"
               >
                 Iniciar sesión
-              </Link>
+              </a>
             </div>
           </div>
         ) : (

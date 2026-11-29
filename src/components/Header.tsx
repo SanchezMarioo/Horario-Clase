@@ -2,8 +2,9 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { useAuth, UserButton } from '@clerk/nextjs';
+import { useAuth } from '@clerk/nextjs';
 import { ShieldCheck, LogIn, ClipboardList, Plus, Table2, Calendar } from 'lucide-react';
+import UserAccountMenu from '@/components/UserAccountMenu';
 
 interface HeaderProps {
   activeTab: 'horario' | 'calendario';
@@ -11,6 +12,7 @@ interface HeaderProps {
   upcomingCount?: number;
   isAdmin?: boolean;
   isLoading?: boolean;
+  authTimedOut?: boolean;
   totalAbsenceHours?: number;
   onOpenMyAbsences?: () => void;
   onOpenAddAbsence?: () => void;
@@ -25,6 +27,7 @@ export default function Header({
   upcomingCount = 0,
   isAdmin = false,
   isLoading = false,
+  authTimedOut = false,
   totalAbsenceHours = 0,
   onOpenMyAbsences,
   onOpenAddAbsence,
@@ -137,7 +140,7 @@ export default function Header({
             </button>
           )}
 
-          {!isLoaded ? (
+          {!isLoaded && !authTimedOut ? (
             <div className="flex items-center gap-2 pl-1">
               <span className="tech-skeleton w-24 h-8 inline-block rounded-[2px]" aria-hidden="true" />
             </div>
@@ -153,16 +156,16 @@ export default function Header({
                   <span>Admin</span>
                 </Link>
               )}
-              <UserButton />
+              <UserAccountMenu isAdmin={isAdmin} />
             </div>
           ) : (
-            <Link
+            <a
               href="/sign-in"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] bg-transparent border border-[var(--rule-medium)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:border-[var(--rule-strong)] text-xs font-medium transition-colors duration-100"
             >
               <LogIn size={14} />
               <span>Iniciar sesión</span>
-            </Link>
+            </a>
           )}
         </div>
       </div>

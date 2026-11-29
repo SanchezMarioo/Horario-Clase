@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@clerk/nextjs';
-import Link from 'next/link';
 import { X, Plus, Loader2, Check } from 'lucide-react';
 import { toast } from 'sonner';
 import { SubjectId } from '@/types/schedule';
@@ -164,12 +163,12 @@ export default function AddAbsenceModal({
               >
                 Cerrar
               </button>
-              <Link
+              <a
                 href="/sign-in"
                 className="px-4 py-2 rounded-[2px] bg-[var(--sig-active)] hover:bg-[var(--sig-active-hover)] text-[var(--sig-active-ink)] text-xs font-bold transition-colors"
               >
                 Iniciar sesión
-              </Link>
+              </a>
             </div>
           </div>
         ) : (

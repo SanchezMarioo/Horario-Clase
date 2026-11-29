@@ -218,12 +218,12 @@ export default function AddEventModal({
               >
                 Cerrar
               </button>
-              <Link
+              <a
                 href="/sign-in"
                 className="px-4 py-2 rounded-[2px] bg-[var(--sig-active)] hover:bg-[var(--sig-active-hover)] text-[var(--sig-active-ink)] text-xs font-bold transition-colors"
               >
                 Iniciar sesión
-              </Link>
+              </a>
             </div>
           </div>
         ) : !isAdmin ? (

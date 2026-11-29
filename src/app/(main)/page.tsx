@@ -1,10 +1,10 @@
 import React from 'react';
 import ScheduleClient from '@/components/ScheduleClient';
-import { loadHomeDashboardData } from '@/lib/homeData';
+import { loadPublicHomeData } from '@/lib/homeData';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 300;
 
 export default async function SchedulePage() {
-  const initialData = await loadHomeDashboardData();
+  const initialData = await loadPublicHomeData();
   return <ScheduleClient initialData={initialData} />;
 }

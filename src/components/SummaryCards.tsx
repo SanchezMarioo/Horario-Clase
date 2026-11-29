@@ -1,7 +1,6 @@
 'use client';
 
 import React, { memo } from 'react';
-import Link from 'next/link';
 import { SubjectModule, SubjectId } from '@/types/schedule';
 import { ModuleAbsenceStats } from '@/types/absence';
 import { useAuth } from '@clerk/nextjs';
@@ -13,6 +12,7 @@ interface SummaryCardsProps {
   absenceStats?: Record<SubjectId, ModuleAbsenceStats>;
   onOpenMyAbsences?: () => void;
   isLoading?: boolean;
+  authTimedOut?: boolean;
 }
 
 function formatHours(val: number, alwaysTwoDecimals = false): string {
@@ -30,8 +30,10 @@ function SummaryCardsComponent({
   absenceStats,
   onOpenMyAbsences,
   isLoading = false,
+  authTimedOut = false,
 }: SummaryCardsProps) {
   const { isSignedIn, isLoaded } = useAuth();
+  const showGuestFallback = !isLoaded && authTimedOut;
 
   const statsList = absenceStats ? Object.values(absenceStats) : [];
   const totalPersonalHours = statsList.reduce((sum, s) => sum + s.totalAbsenceHours, 0);
@@ -49,8 +51,10 @@ function SummaryCardsComponent({
             Control del 12% por módulo
           </h2>
           <p className="text-xs text-[var(--ink-muted)] mt-0.5">
-            {!isLoaded ? (
+            {!isLoaded && !showGuestFallback ? (
               'Comprobando sesión...'
+            ) : isLoading ? (
+              'Cargando tus faltas del 12%...'
             ) : isSignedIn ? (
               totalPersonalHours > 0 ? (
                 <>
@@ -75,9 +79,9 @@ function SummaryCardsComponent({
             ) : (
               <>
                 Cifras del currículo ·{' '}
-                <Link href="/sign-in" className="text-[var(--sig-active)] hover:underline font-semibold">
+                <a href="/sign-in" className="text-[var(--sig-active)] hover:underline font-semibold">
                   Inicia sesión
-                </Link>{' '}
+                </a>{' '}
                 para guardar faltas
               </>
             )}
@@ -94,7 +98,7 @@ function SummaryCardsComponent({
               Ver todos
             </button>
           )}
-          {onOpenMyAbsences && isSignedIn && (
+          {onOpenMyAbsences && isSignedIn && !isLoading && (
             <button
               type="button"
               onClick={onOpenMyAbsences}
@@ -107,14 +111,20 @@ function SummaryCardsComponent({
       </div>
 
       {isLoading ? (
-        <div className="divide-y divide-[var(--rule-hairline)]" aria-busy="true">
+        <div
+          className="divide-y divide-[var(--rule-hairline)] border-b border-[var(--rule-hairline)]"
+          aria-busy="true"
+          aria-label="Cargando resumen de faltas"
+        >
           {modules.map((mod) => (
-            <div key={mod.id} className="py-2.5 flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2">
+            <div key={mod.id} className="py-2.5 px-2.5 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-3">
                 <span className="tech-skeleton h-4 w-44 block" />
-                <span className="tech-skeleton h-4 w-20 block" />
+                <span className="tech-skeleton h-4 w-16 block" />
               </div>
-              <span className="tech-skeleton h-1 w-full block" />
+              <div className="flex items-center justify-end">
+                <span className="tech-skeleton h-3 w-24 block" />
+              </div>
             </div>
           ))}
         </div>

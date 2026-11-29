@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import Header from '@/components/Header';
 import SummaryCards from '@/components/SummaryCards';
@@ -17,8 +17,9 @@ import { SubjectId } from '@/types/schedule';
 import { ModuleAbsenceStats } from '@/types/absence';
 import { AcademicEvent } from '@/types/calendar';
 import type { HomeDashboardData } from '@/lib/homeData';
+import { EMPTY_STATS_MAP } from '@/lib/absenceStats';
 import { computeUpcomingEvents } from '@/lib/calendarUtils';
-import { getHomeDashboardAction } from '@/app/actions/home';
+import { getMyHomeStateAction } from '@/app/actions/home';
 import { getMyStatsAction } from '@/app/actions/absences';
 import { getEventsAction } from '@/app/actions/calendar';
 import { useAuth } from '@clerk/nextjs';
@@ -52,40 +53,37 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
   >(initialData.statsMap);
   const [allEvents, setAllEvents] = useState<AcademicEvent[]>(initialData.allEvents);
   const [isAdmin, setIsAdmin] = useState<boolean>(initialData.isAdmin);
-  const [isSwitchingAccount, setIsSwitchingAccount] = useState<boolean>(false);
+  const [syncedUserId, setSyncedUserId] = useState<string | null>(initialData.userId);
+  const [isSyncingAccount, setIsSyncingAccount] = useState<boolean>(false);
+  const [authTimedOut, setAuthTimedOut] = useState<boolean>(false);
   const [isMyAbsencesOpen, setIsMyAbsencesOpen] = useState<boolean>(false);
   const [isAddAbsenceOpen, setIsAddAbsenceOpen] = useState<boolean>(false);
-
-  const lastUserIdRef = useRef<string | null>(initialData.userId);
 
   const upcomingEvents = useMemo(
     () => computeUpcomingEvents(allEvents, 3),
     [allEvents]
   );
 
+  // Protege el skeleton si Clerk JS queda bloqueado o tarda demasiado en red lenta
   useEffect(() => {
-    setAbsenceStatsMap(initialData.statsMap);
-    setAllEvents(initialData.allEvents);
-    setIsAdmin(initialData.isAdmin);
-    lastUserIdRef.current = initialData.userId;
-  }, [initialData]);
-
-  const refreshDashboard = useCallback(async (showSkeleton = false) => {
-    if (showSkeleton) setIsSwitchingAccount(true);
-    try {
-      const res = await getHomeDashboardAction();
-      if (res.success && res.data) {
-        setAbsenceStatsMap(res.data.statsMap);
-        setAllEvents(res.data.allEvents);
-        setIsAdmin(res.data.isAdmin);
-        lastUserIdRef.current = res.data.userId;
-      }
-    } catch (err) {
-      console.error('Error al refrescar los datos:', err);
-    } finally {
-      if (showSkeleton) setIsSwitchingAccount(false);
+    if (isLoaded) {
+      setAuthTimedOut(false);
+      return;
     }
-  }, []);
+    const timer = setTimeout(() => {
+      setAuthTimedOut(true);
+    }, 4500);
+    return () => clearTimeout(timer);
+  }, [isLoaded]);
+
+  useEffect(() => {
+    setAllEvents(initialData.allEvents);
+    if (initialData.userId !== null) {
+      setAbsenceStatsMap(initialData.statsMap);
+      setIsAdmin(initialData.isAdmin);
+      setSyncedUserId(initialData.userId);
+    }
+  }, [initialData]);
 
   const refreshStats = useCallback(async () => {
     try {
@@ -111,12 +109,51 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
 
   useEffect(() => {
     if (!isLoaded) return;
-    const currentUserId = userId ?? null;
-    if (currentUserId !== lastUserIdRef.current) {
-      lastUserIdRef.current = currentUserId;
-      refreshDashboard(true);
+    const targetUserId = userId ?? null;
+    if (targetUserId === syncedUserId) return;
+
+    if (!targetUserId) {
+      setAbsenceStatsMap(EMPTY_STATS_MAP);
+      setIsAdmin(false);
+      setSyncedUserId(null);
+      return;
     }
-  }, [isLoaded, userId, refreshDashboard]);
+
+    let cancelled = false;
+    setIsSyncingAccount(true);
+
+    (async () => {
+      try {
+        const res = await getMyHomeStateAction();
+        if (cancelled) return;
+        if (res.success && res.data) {
+          setAbsenceStatsMap(res.data.statsMap);
+          setIsAdmin(res.data.isAdmin);
+          setSyncedUserId(res.data.userId ?? targetUserId);
+        } else {
+          setSyncedUserId(targetUserId);
+        }
+      } catch (err) {
+        console.error('Error al sincronizar sesión:', err);
+        if (!cancelled) {
+          setSyncedUserId(targetUserId);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsSyncingAccount(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoaded, userId, syncedUserId]);
+
+  const authReady = isLoaded || authTimedOut;
+  const normalizedUserId = isLoaded ? (userId ?? null) : null;
+  const needsUserSync = isLoaded && normalizedUserId !== syncedUserId;
+  const isPersonalLoading = !authReady || needsUserSync || isSyncingAccount;
 
   const preloadCalendar = useCallback(() => {
     void loadCalendarMonthView();
@@ -172,7 +209,8 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
         onTabChange={setActiveTab}
         upcomingCount={upcomingEvents.length}
         isAdmin={isAdmin}
-        isLoading={isSwitchingAccount}
+        isLoading={isPersonalLoading}
+        authTimedOut={authTimedOut}
         totalAbsenceHours={totalAbsenceHours}
         onOpenMyAbsences={() => setIsMyAbsencesOpen(true)}
         onOpenAddAbsence={() => setIsAddAbsenceOpen(true)}
@@ -190,7 +228,8 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
               onSelectCategory={handleSelectCategory}
               absenceStats={absenceStatsMap}
               onOpenMyAbsences={() => setIsMyAbsencesOpen(true)}
-              isLoading={isSwitchingAccount}
+              isLoading={isPersonalLoading}
+              authTimedOut={authTimedOut}
             />
           </div>
 
@@ -216,7 +255,7 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
               onOpenCalendar={() => setActiveTab('calendario')}
               onRefresh={refreshEvents}
               isAdmin={isAdmin}
-              isLoading={isSwitchingAccount}
+              isLoading={false}
             />
           </div>
         </main>
@@ -228,7 +267,7 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
             onSelectSubjectFilter={handleSelectCategory}
             onRefresh={refreshEvents}
             isAdmin={isAdmin}
-            isLoading={isSwitchingAccount}
+            isLoading={false}
           />
         </main>
       )}

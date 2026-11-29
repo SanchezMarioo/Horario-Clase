@@ -1,5 +1,4 @@
 import React from 'react';
-import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 
 /**
@@ -49,12 +48,12 @@ interface ClerkAuthFrameProps {
 export function ClerkAuthFrame({ children }: ClerkAuthFrameProps) {
   return (
     <div className="w-full max-w-md flex flex-col items-center justify-center min-h-[75vh] py-8 mx-auto">
-      <Link
+      <a
         href="/"
         className="mb-6 inline-flex items-center gap-2 text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors bg-[var(--bg-panel)] border border-[var(--rule-medium)] hover:border-[var(--rule-strong)] px-3.5 py-2 rounded-[2px]"
       >
         <ArrowLeft size={14} aria-hidden="true" /> Volver al horario
-      </Link>
+      </a>
 
       <div className="w-full flex justify-center dm2a-clerk-host">{children}</div>
     </div>

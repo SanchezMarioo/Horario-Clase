@@ -2,8 +2,8 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { UserButton } from '@clerk/nextjs';
 import { ArrowLeft } from 'lucide-react';
+import UserAccountMenu from '@/components/UserAccountMenu';
 
 interface AdminHeaderProps {
   userEmail?: string;
@@ -45,7 +45,7 @@ export default function AdminHeader({ userEmail, isSuperAdmin = false }: AdminHe
             {userEmail || 'Administrador'}
           </span>
         </div>
-        <UserButton />
+        <UserAccountMenu isAdmin={true} />
       </div>
     </header>
   );
