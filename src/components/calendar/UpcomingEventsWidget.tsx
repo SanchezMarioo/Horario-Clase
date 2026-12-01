@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, memo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, memo, useEffect } from 'react';
 import { AcademicEvent } from '@/types/calendar';
 import { SubjectId } from '@/types/schedule';
 import { SUBJECT_MAP } from '@/data/scheduleData';
@@ -12,8 +12,6 @@ import {
   Calendar,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { toast } from 'sonner';
-import { toggleEventCompleteAction } from '@/app/actions/calendar';
 import { compareAcademicEventsChronologically } from '@/lib/calendarUtils';
 
 const loadAddEventModal = () => import('./AddEventModal');
@@ -75,7 +73,6 @@ function UpcomingEventsWidgetComponent({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<AcademicEvent | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
-  const togglingIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (isAdmin) {
@@ -105,20 +102,12 @@ function UpcomingEventsWidgetComponent({
   );
   const hasOverflow = visibleEvents.length > pageSize;
 
-  const handleToggleComplete = async (id: string) => {
-    if (togglingIdsRef.current.has(id)) return;
-    togglingIdsRef.current.add(id);
-    try {
-      const res = await toggleEventCompleteAction(id);
-      if (!res.success) {
-        toast.error('Error al actualizar estado', { description: res.error });
-        return;
-      }
-      if (onRefresh) onRefresh();
-    } finally {
-      togglingIdsRef.current.delete(id);
-    }
-  };
+  const gridColsClass =
+    pagedEvents.length === 1
+      ? 'grid-cols-1'
+      : pagedEvents.length === 2
+      ? 'grid-cols-1 sm:grid-cols-2'
+      : 'grid-cols-1 sm:grid-cols-3';
 
   const activeModCode = activeFilter !== 'all' ? SUBJECT_MAP[activeFilter]?.code : null;
 
@@ -227,7 +216,7 @@ function UpcomingEventsWidgetComponent({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--rule-medium)] border-y border-[var(--rule-hairline)] bg-[var(--bg-panel)]">
+          <div className={`grid ${gridColsClass} divide-y sm:divide-y-0 sm:divide-x divide-[var(--rule-medium)] border-y border-[var(--rule-hairline)] bg-[var(--bg-panel)]`}>
             {pagedEvents.map((ev) => {
               const rel = getRelativeLabel(ev.date);
               const typeInfo = getTypeText(ev.type);
@@ -236,10 +225,9 @@ function UpcomingEventsWidgetComponent({
               return (
                 <div
                   key={ev.id}
-                  onClick={() => isAdmin && handleToggleComplete(ev.id)}
                   className={`px-3.5 py-2.5 flex flex-col justify-between gap-1 transition-colors duration-100 ${
-                    isAdmin ? 'hover:bg-[var(--bg-elevated)] cursor-pointer' : ''
-                  } ${ev.completed ? 'opacity-65' : 'opacity-100'}`}
+                    ev.completed ? 'opacity-65' : 'opacity-100'
+                  }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-1.5 min-w-0">
