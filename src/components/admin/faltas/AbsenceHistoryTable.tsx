@@ -1,19 +1,21 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Trash2 } from 'lucide-react';
 import { AbsenceRecord } from '@/types/absence';
 import { SubjectId } from '@/types/schedule';
-import { SUBJECT_MODULES } from '@/data/scheduleData';
+import { SUBJECT_MAP, SUBJECT_MODULES } from '@/data/scheduleData';
+import { matchesAbsenceOwner } from '@/lib/absenceMatching';
 
 interface AbsenceHistoryTableProps {
   records: AbsenceRecord[];
   selectedFilter: 'all' | SubjectId;
   onFilterChange: (filter: 'all' | SubjectId) => void;
   selectedStudent?: string;
+  selectedStudentClerkId?: string;
   selectedStudentEmail?: string;
   onStudentChange?: (student: string) => void;
-  studentsList?: { key: string; label: string }[];
+  studentSelectOptions?: { key: string; label: string }[];
   onDeleteAbsence: (id: string, subjectName: string) => void;
   deletingIds: Set<string>;
   isPending: boolean;
@@ -25,31 +27,37 @@ export default function AbsenceHistoryTable({
   selectedFilter,
   onFilterChange,
   selectedStudent = 'all',
+  selectedStudentClerkId,
   selectedStudentEmail,
   onStudentChange,
-  studentsList = [],
+  studentSelectOptions = [],
   onDeleteAbsence,
   deletingIds,
   isPending,
   showStudentColumn = true,
 }: AbsenceHistoryTableProps) {
-  const filteredRecords = records.filter((r) => {
-    const matchesSubject =
-      selectedFilter === 'all' || r.subjectId === selectedFilter;
-    const normalizedSelected = selectedStudent.trim().toLowerCase();
-    const normalizedTargetEmail = selectedStudentEmail?.trim().toLowerCase();
-    const recordEmail = r.createdByEmail?.trim().toLowerCase();
-    const studentKey = r.createdBy || recordEmail || 'anonimo';
-    const matchesStudent =
-      !onStudentChange ||
-      selectedStudent === 'all' ||
-      studentKey === selectedStudent ||
-      r.createdBy === selectedStudent ||
-      (!r.createdBy &&
-        (recordEmail === normalizedSelected ||
-          Boolean(normalizedTargetEmail && recordEmail === normalizedTargetEmail)));
-    return matchesSubject && matchesStudent;
-  });
+  const filteredRecords = useMemo(() => {
+    return records.filter((r) => {
+      if (selectedFilter !== 'all' && r.subjectId !== selectedFilter) {
+        return false;
+      }
+      if (!onStudentChange || selectedStudent === 'all') {
+        return true;
+      }
+      return matchesAbsenceOwner(r, {
+        selectedKey: selectedStudent,
+        clerkUserId: selectedStudentClerkId,
+        email: selectedStudentEmail,
+      });
+    });
+  }, [
+    records,
+    selectedFilter,
+    onStudentChange,
+    selectedStudent,
+    selectedStudentClerkId,
+    selectedStudentEmail,
+  ]);
 
   return (
     <div className="flex flex-col gap-3">
@@ -62,7 +70,7 @@ export default function AbsenceHistoryTable({
         </h2>
 
         <div className="flex flex-wrap items-center gap-2">
-          {studentsList.length > 0 && onStudentChange && (
+          {studentSelectOptions.length > 0 && onStudentChange && (
             <select
               aria-label="Filtrar historial por alumno"
               value={selectedStudent}
@@ -70,7 +78,7 @@ export default function AbsenceHistoryTable({
               className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] rounded-[2px] px-2.5 py-1.5 text-xs text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)]"
             >
               <option value="all">Todos los alumnos</option>
-              {studentsList.map((s) => (
+              {studentSelectOptions.map((s) => (
                 <option key={s.key} value={s.key}>
                   {s.label}
                 </option>
@@ -114,7 +122,7 @@ export default function AbsenceHistoryTable({
             </thead>
             <tbody className="divide-y divide-[var(--rule-hairline)]">
               {filteredRecords.map((r) => {
-                const mod = SUBJECT_MODULES.find((m) => m.id === r.subjectId);
+                const mod = SUBJECT_MAP[r.subjectId];
                 const isBeingDeleted = deletingIds.has(r.id);
 
                 return (

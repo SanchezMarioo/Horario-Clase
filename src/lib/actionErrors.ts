@@ -1,6 +1,9 @@
 import 'server-only';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
+import type { ActionResult } from '@/types/actions';
+
+export type { ActionResult };
 
 /**
  * Error explícito cuyos mensajes están diseñados para mostrarse al usuario final.
@@ -52,10 +55,30 @@ export async function handlePrismaNotFound<T>(
 export async function runAction<T>(
   fn: () => Promise<T>,
   fallbackError: string
-): Promise<{ success: boolean; data?: T; error?: string }> {
+): Promise<ActionResult<T>> {
   try {
     const data = await fn();
     return { success: true, data };
+  } catch (error) {
+    return {
+      success: false,
+      error: toSafeActionErrorMessage(error, fallbackError),
+    };
+  }
+}
+
+/**
+ * Envoltorio de Server Action que también permite adjuntar un mensaje de confirmación.
+ */
+export async function runActionWithMessage<T>(
+  fn: () => Promise<{ data: T; message?: string }>,
+  fallbackError: string
+): Promise<ActionResult<T>> {
+  try {
+    const { data, message } = await fn();
+    return message !== undefined
+      ? { success: true, data, message }
+      : { success: true, data };
   } catch (error) {
     return {
       success: false,

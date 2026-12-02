@@ -2,13 +2,14 @@
 
 import React, { useState } from 'react';
 import { X, Check } from 'lucide-react';
-import { AdminRequestItem } from '@/app/actions/admins';
+import type { AdminRequestItem } from '@/types/admin';
+import { formatDateTimeShort } from '@/lib/calendarUtils';
 
 interface AdminPendingRequestsProps {
   requests: AdminRequestItem[];
   onApprove: (id: string, email: string) => Promise<void>;
   onReject: (id: string, email: string) => Promise<void>;
-  onRefresh: () => Promise<void>;
+  onRefresh: () => void | Promise<void>;
 }
 
 export default function AdminPendingRequests({
@@ -92,12 +93,7 @@ export default function AdminPendingRequests({
                       {req.userEmail}
                     </span>
                     <span className="font-mono-tabular text-[11px] text-[var(--ink-muted)]">
-                      · {new Date(req.createdAt).toLocaleDateString('es-ES', {
-                        day: 'numeric',
-                        month: 'short',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
+                      · {formatDateTimeShort(req.createdAt)}
                     </span>
                   </div>
                   {req.reason && (

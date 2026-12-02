@@ -5,8 +5,6 @@ import { CACHE_TAGS } from '@/lib/cacheTags';
 import { AcademicEvent, CalendarEventType, EventPriority } from '@/types/calendar';
 import { SubjectId } from '@/types/schedule';
 
-export { computeUpcomingEvents, getLocalTodayIso } from '@/lib/calendarUtils';
-
 export const PUBLIC_EVENT_SELECT = {
   id: true,
   title: true,

@@ -3,11 +3,12 @@ import { headers } from 'next/headers';
 import { PublicActionError } from '@/lib/actionErrors';
 
 const MAX_RATE_LIMIT_KEYS = 2000;
+const EVICTION_TARGET_SIZE = Math.floor(MAX_RATE_LIMIT_KEYS * 0.9);
 const RATE_LIMIT_STALE_MS = 3_600_000;
 const windows = new Map<string, number[]>();
 
-function pruneExpiredKeys(now: number): void {
-  // Eliminamos entradas cuyo último timestamp haya expirado antes de aplicar expulsión LRU
+function pruneAndBatchEvict(now: number): void {
+  // Eliminamos entradas cuyo último timestamp haya expirado y liberamos un lote del 10% si sigue lleno
   const expiredCutoff = now - RATE_LIMIT_STALE_MS;
   for (const [entryKey, timestamps] of windows.entries()) {
     const latestTs = timestamps[timestamps.length - 1];
@@ -15,10 +16,11 @@ function pruneExpiredKeys(now: number): void {
       windows.delete(entryKey);
     }
   }
-  while (windows.size >= MAX_RATE_LIMIT_KEYS) {
-    const oldestKey = windows.keys().next().value;
-    if (oldestKey === undefined) break;
-    windows.delete(oldestKey);
+  if (windows.size >= MAX_RATE_LIMIT_KEYS) {
+    for (const oldestKey of windows.keys()) {
+      windows.delete(oldestKey);
+      if (windows.size <= EVICTION_TARGET_SIZE) break;
+    }
   }
 }
 
@@ -32,25 +34,37 @@ function pruneExpiredKeys(now: number): void {
 export function checkRateLimit(key: string, maxRequests: number, windowMs: number): void {
   const now = Date.now();
   const cutoff = now - windowMs;
-  const existing = windows.get(key) ?? [];
-  const active = existing.filter((ts) => ts > cutoff);
+  const existing = windows.get(key);
+
+  let active: number[];
+  if (!existing || existing.length === 0) {
+    active = [];
+  } else {
+    let firstActiveIdx = 0;
+    while (firstActiveIdx < existing.length && existing[firstActiveIdx] <= cutoff) {
+      firstActiveIdx++;
+    }
+    active = firstActiveIdx === 0 ? existing : existing.slice(firstActiveIdx);
+  }
 
   if (active.length >= maxRequests) {
-    // Refrescar orden de inserción (LRU) también en hits bloqueados
-    windows.delete(key);
-    windows.set(key, active);
+    if (existing && active !== existing) {
+      windows.set(key, active);
+    }
     throw new PublicActionError(
       'Demasiadas solicitudes en poco tiempo. Espera unos segundos e inténtalo de nuevo.'
     );
   }
 
-  if (!windows.has(key) && windows.size >= MAX_RATE_LIMIT_KEYS) {
-    pruneExpiredKeys(now);
+  if (!existing && windows.size >= MAX_RATE_LIMIT_KEYS) {
+    pruneAndBatchEvict(now);
   }
 
-  active.push(now);
-  windows.delete(key);
-  windows.set(key, active);
+  const next = active === existing ? [...active, now] : (active.push(now), active);
+  if (existing && windows.size >= EVICTION_TARGET_SIZE) {
+    windows.delete(key);
+  }
+  windows.set(key, next);
 }
 
 /**

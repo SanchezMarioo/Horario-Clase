@@ -40,5 +40,4 @@ export interface StudentAbsenceSummary {
   riskCount: number;
   alertCount: number;
   totalRecords: number;
-  stats: ModuleAbsenceStats[];
 }

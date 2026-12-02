@@ -1,22 +1,12 @@
 import { z } from 'zod';
+import { SUBJECT_IDS } from '@/types/schedule';
+import {
+  isValidCalendarDate,
+  MAX_CALENDAR_YEAR,
+  MIN_CALENDAR_YEAR,
+} from '@/lib/calendarUtils';
 
-const MIN_CALENDAR_YEAR = 2020;
-const MAX_CALENDAR_YEAR = 2035;
-
-/**
- * Comprueba que una cadena YYYY-MM-DD represente una fecha de calendario real entre 2020 y 2035.
- */
-export function isValidCalendarDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number);
-  if (year < MIN_CALENDAR_YEAR || year > MAX_CALENDAR_YEAR) return false;
-  const dt = new Date(Date.UTC(year, month - 1, day));
-  return (
-    dt.getUTCFullYear() === year &&
-    dt.getUTCMonth() === month - 1 &&
-    dt.getUTCDate() === day
-  );
-}
+export { isValidCalendarDate };
 
 export const calendarDateSchema = z
   .string()
@@ -24,6 +14,28 @@ export const calendarDateSchema = z
     isValidCalendarDate,
     `Fecha de calendario inválida (AAAA-MM-DD entre ${MIN_CALENDAR_YEAR} y ${MAX_CALENDAR_YEAR})`
   );
+
+export const subjectIdSchema = z.enum(SUBJECT_IDS, {
+  message: 'Asignatura inválida',
+});
+
+export const calendarSubjectIdSchema = z.enum([...SUBJECT_IDS, 'general'] as const, {
+  message: 'Asignatura inválida',
+});
+
+export const normalizedEmailSchema = z
+  .string()
+  .trim()
+  .email('Introduce un correo electrónico válido')
+  .max(150, 'Correo demasiado largo')
+  .transform((val) => val.toLowerCase());
+
+export const optionalTimeSchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Formato de hora inválido (HH:mm)')
+  .nullish()
+  .or(z.literal(''))
+  .transform((val) => (val && val.length > 0 ? val : undefined));
 
 export const cuidOrIdSchema = z
   .string()

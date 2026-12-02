@@ -1,7 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
-import { auth, currentUser } from '@clerk/nextjs/server';
+import { auth, clerkClient, currentUser } from '@clerk/nextjs/server';
 import type { User } from '@clerk/nextjs/server';
 import { prisma } from '@/lib/prisma';
 import { CACHE_TAGS } from '@/lib/cacheTags';
@@ -13,6 +13,39 @@ export interface ActionRateLimit {
   key: string;
   max: number;
   windowMs?: number;
+}
+
+export interface TargetStudentInput {
+  userId?: string;
+  userName?: string;
+  userEmail?: string;
+}
+
+export interface ResolvedTargetStudent {
+  userId: string | null;
+  userName: string | null;
+  userEmail: string | null;
+}
+
+let cachedEnvAdminsRaw: string | undefined;
+let cachedEnvAdminEmails: readonly string[] = [];
+
+/**
+ * Devuelve la lista normalizada de superadministradores definidos en `ADMIN_EMAILS`.
+ */
+export function getEnvSuperAdminEmails(): readonly string[] {
+  const raw = process.env.ADMIN_EMAILS ?? '';
+  if (raw !== cachedEnvAdminsRaw) {
+    cachedEnvAdminsRaw = raw;
+    cachedEnvAdminEmails =
+      raw.trim().length > 0
+        ? raw
+            .split(',')
+            .map((e) => e.trim().toLowerCase())
+            .filter(Boolean)
+        : [];
+  }
+  return cachedEnvAdminEmails;
 }
 
 /**
@@ -27,13 +60,8 @@ export function getVerifiedPrimaryEmail(user: User | null | undefined): string |
 }
 
 export function isEnvSuperAdminEmail(normalizedEmail: string): boolean {
-  const envAdmins = process.env.ADMIN_EMAILS;
-  if (!envAdmins || envAdmins.trim().length === 0) return false;
-  const list = envAdmins
-    .split(',')
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-  return list.includes(normalizedEmail);
+  if (!normalizedEmail) return false;
+  return getEnvSuperAdminEmails().includes(normalizedEmail.trim().toLowerCase());
 }
 
 /**
@@ -53,7 +81,7 @@ export const getRequestVerifiedEmail = cache(async (): Promise<string | null> =>
 });
 
 /**
- * Lectura del correo verificado exclusivamente para vistas personales no privilegiadas (`/`, `getMyStatsAction`).
+ * Lectura del correo verificado exclusivamente para vistas personales no privilegiadas (`/`).
  * Usa únicamente `sessionClaims` cuando ya están verificadas o `currentUser()` memoizado en la petición actual.
  */
 export const getReadOnlyVerifiedEmail = cache(
@@ -164,16 +192,6 @@ export const getFreshAdminRole = cache(
   }
 );
 
-export async function isUserAdmin(email?: string | null): Promise<boolean> {
-  const { isAdmin } = await getFreshAdminRole(email);
-  return isAdmin;
-}
-
-export async function isUserSuperAdmin(email?: string | null): Promise<boolean> {
-  const { isSuper } = await getFreshAdminRole(email);
-  return isSuper;
-}
-
 /**
  * Valida que el usuario actual tenga sesión activa, email verificado y privilegios frescos de administrador.
  */
@@ -256,4 +274,115 @@ export async function getCurrentUserAuth(rateLimit?: ActionRateLimit): Promise<{
   const { isAdmin } = userEmail ? await getFreshAdminRole(userEmail) : { isAdmin: false };
 
   return { userId, userEmail, userName, isAdmin };
+}
+
+function isClerkNotFoundError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const maybeErr = error as {
+    status?: unknown;
+    errors?: Array<{ code?: unknown }>;
+  };
+  if (maybeErr.status === 404) return true;
+  return (
+    Array.isArray(maybeErr.errors) &&
+    maybeErr.errors.some((item) => item?.code === 'resource_not_found')
+  );
+}
+
+/**
+ * Resuelve y verifica en Clerk el alumno destino cuando un administrador registra faltas por otro usuario.
+ */
+export async function resolveAdminTargetStudent(
+  caller: {
+    userId: string;
+    userName: string;
+    userEmail: string;
+    isAdmin: boolean;
+  },
+  validatedTarget?: TargetStudentInput
+): Promise<ResolvedTargetStudent> {
+  if (!validatedTarget || (!validatedTarget.userId && !validatedTarget.userEmail)) {
+    return {
+      userId: caller.userId,
+      userName: caller.userName,
+      userEmail: caller.userEmail || null,
+    };
+  }
+
+  if (!caller.isAdmin) {
+    throw new PublicActionError(
+      'Acceso denegado: Solo los administradores pueden registrar faltas para otros alumnos.'
+    );
+  }
+
+  const client = await clerkClient();
+  const requestedEmail = validatedTarget.userEmail?.trim().toLowerCase() || '';
+  const sanitizedTargetName = validatedTarget.userName
+    ? sanitizeSingleLineText(validatedTarget.userName, 100)
+    : '';
+
+  if (validatedTarget.userId) {
+    let target;
+    try {
+      target = await client.users.getUser(validatedTarget.userId);
+    } catch (error) {
+      if (isClerkNotFoundError(error)) {
+        throw new PublicActionError('El usuario destino no existe.');
+      }
+      throw error;
+    }
+
+    const verifiedEmails = new Set(
+      target.emailAddresses
+        .filter((e) => e.verification?.status === 'verified' && Boolean(e.emailAddress))
+        .map((e) => e.emailAddress.trim().toLowerCase())
+    );
+
+    if (requestedEmail && !verifiedEmails.has(requestedEmail)) {
+      throw new PublicActionError(
+        'El correo electrónico destino no coincide con un email verificado del alumno.'
+      );
+    }
+
+    return {
+      userId: target.id,
+      userEmail: requestedEmail || getVerifiedPrimaryEmail(target) || null,
+      userName: sanitizedTargetName || resolveUserDisplayName(target, 'Estudiante'),
+    };
+  }
+
+  if (requestedEmail) {
+    const { data: candidates } = await client.users.getUserList({
+      emailAddress: [requestedEmail],
+      limit: 2,
+    });
+
+    const matched = candidates.find((candidate) =>
+      candidate.emailAddresses.some(
+        (emailObj) =>
+          emailObj.emailAddress.trim().toLowerCase() === requestedEmail &&
+          emailObj.verification?.status === 'verified'
+      )
+    );
+
+    if (matched) {
+      return {
+        userId: matched.id,
+        userEmail: requestedEmail,
+        userName: sanitizedTargetName || resolveUserDisplayName(matched, 'Estudiante'),
+      };
+    }
+
+    return {
+      userId: null,
+      userEmail: requestedEmail,
+      userName: sanitizedTargetName || null,
+    };
+  }
+
+  return {
+    userId: caller.userId,
+    userName: caller.userName,
+    userEmail: caller.userEmail || null,
+  };
 }

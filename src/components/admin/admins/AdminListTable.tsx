@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { AdminItem } from '@/app/actions/admins';
+import type { AdminItem } from '@/types/admin';
 
 interface AdminListTableProps {
   admins: AdminItem[];

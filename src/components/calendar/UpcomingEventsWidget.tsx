@@ -1,18 +1,18 @@
 'use client';
 
 import React, { useState, useMemo, memo, useEffect } from 'react';
+import dynamic from 'next/dynamic';
+import { Plus, Pencil, ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
 import { AcademicEvent } from '@/types/calendar';
 import { SubjectId } from '@/types/schedule';
 import { SUBJECT_MAP } from '@/data/scheduleData';
 import {
-  Plus,
-  Pencil,
-  ChevronLeft,
-  ChevronRight,
-  Calendar,
-} from 'lucide-react';
-import dynamic from 'next/dynamic';
-import { compareAcademicEventsChronologically } from '@/lib/calendarUtils';
+  EVENT_TYPE_META,
+  compareAcademicEventsChronologically,
+  formatShortDate,
+  getLocalTodayIso,
+  getRelativeDayLabel,
+} from '@/lib/calendarUtils';
 
 const loadAddEventModal = () => import('./AddEventModal');
 const AddEventModal = dynamic(loadAddEventModal);
@@ -27,40 +27,6 @@ interface UpcomingEventsWidgetProps {
   isLoading?: boolean;
 }
 
-function formatShortDate(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  if (!y || !m || !d) return dateStr;
-  const dt = new Date(y, m - 1, d);
-  return dt.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
-}
-
-function getRelativeLabel(dateStr: string): { label: string; tone: string } {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const target = new Date(y, m - 1, d);
-  const diffDays = Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-
-  if (diffDays < 0) return { label: 'Pasado', tone: 'text-[var(--ink-muted)]' };
-  if (diffDays === 0) return { label: 'Hoy', tone: 'text-[var(--sig-danger)] font-bold' };
-  if (diffDays === 1) return { label: 'Mañana', tone: 'text-[var(--sig-warn)] font-bold' };
-  if (diffDays <= 4) return { label: `En ${diffDays}d`, tone: 'text-[var(--sig-event)] font-semibold' };
-  return { label: `En ${diffDays}d`, tone: 'text-[var(--ink-secondary)]' };
-}
-
-function getTypeText(type: AcademicEvent['type']): { label: string; dot: string } {
-  switch (type) {
-    case 'exam':
-      return { label: 'Examen', dot: 'bg-[var(--sig-danger)]' };
-    case 'assignment':
-      return { label: 'Tarea', dot: 'bg-[var(--sig-task)]' };
-    case 'project':
-      return { label: 'Proyecto', dot: 'bg-[var(--sig-event)]' };
-    case 'reminder':
-      return { label: 'Aviso', dot: 'bg-[var(--sig-ok)]' };
-  }
-}
-
 function UpcomingEventsWidgetComponent({
   events,
   allEvents,
@@ -72,7 +38,10 @@ function UpcomingEventsWidgetComponent({
 }: UpcomingEventsWidgetProps) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<AcademicEvent | null>(null);
-  const [pageIndex, setPageIndex] = useState(0);
+  const [pageState, setPageState] = useState<{
+    filter: 'all' | SubjectId;
+    page: number;
+  }>({ filter: activeFilter, page: 0 });
 
   useEffect(() => {
     if (isAdmin) {
@@ -80,13 +49,12 @@ function UpcomingEventsWidgetComponent({
     }
   }, [isAdmin]);
 
+  const pageIndex = pageState.filter === activeFilter ? pageState.page : 0;
+
   const visibleEvents = useMemo(() => {
     if (activeFilter === 'all') return events;
     const pool = allEvents && allEvents.length > 0 ? allEvents : events;
-    const today = new Date();
-    const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(
-      today.getDate()
-    ).padStart(2, '0')}`;
+    const todayIso = getLocalTodayIso();
     return pool
       .filter((ev) => !ev.completed && ev.date >= todayIso && ev.subjectId === activeFilter)
       .sort(compareAcademicEventsChronologically)
@@ -165,7 +133,8 @@ function UpcomingEventsWidgetComponent({
                 Próximas entregas y exámenes
               </h3>
               <span className="font-mono-tabular text-xs text-[var(--ink-muted)]">
-                ({visibleEvents.length}{activeModCode ? ` en ${activeModCode}` : ''})
+                ({visibleEvents.length}
+                {activeModCode ? ` en ${activeModCode}` : ''})
               </span>
             </div>
 
@@ -174,7 +143,12 @@ function UpcomingEventsWidgetComponent({
                 <div className="inline-flex items-center border border-[var(--rule-medium)] bg-[var(--bg-panel)] rounded-[2px] p-0.5">
                   <button
                     type="button"
-                    onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
+                    onClick={() =>
+                      setPageState({
+                        filter: activeFilter,
+                        page: Math.max(0, currentPage - 1),
+                      })
+                    }
                     disabled={currentPage === 0}
                     aria-label="Eventos anteriores"
                     className="p-1 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] disabled:opacity-30 cursor-pointer disabled:cursor-default transition-colors"
@@ -183,7 +157,12 @@ function UpcomingEventsWidgetComponent({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPageIndex((p) => Math.min(maxPage, p + 1))}
+                    onClick={() =>
+                      setPageState({
+                        filter: activeFilter,
+                        page: Math.min(maxPage, currentPage + 1),
+                      })
+                    }
                     disabled={currentPage >= maxPage}
                     aria-label="Siguientes eventos"
                     className="p-1 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] disabled:opacity-30 cursor-pointer disabled:cursor-default transition-colors"
@@ -216,10 +195,12 @@ function UpcomingEventsWidgetComponent({
             </div>
           </div>
 
-          <div className={`grid ${gridColsClass} divide-y sm:divide-y-0 sm:divide-x divide-[var(--rule-medium)] border-y border-[var(--rule-hairline)] bg-[var(--bg-panel)]`}>
+          <div
+            className={`grid ${gridColsClass} divide-y sm:divide-y-0 sm:divide-x divide-[var(--rule-medium)] border-y border-[var(--rule-hairline)] bg-[var(--bg-panel)]`}
+          >
             {pagedEvents.map((ev) => {
-              const rel = getRelativeLabel(ev.date);
-              const typeInfo = getTypeText(ev.type);
+              const rel = getRelativeDayLabel(ev.date, 'widget');
+              const typeInfo = EVENT_TYPE_META[ev.type];
               const subject = ev.subjectId !== 'general' ? SUBJECT_MAP[ev.subjectId] : null;
 
               return (
@@ -231,18 +212,23 @@ function UpcomingEventsWidgetComponent({
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${typeInfo.dot}`} aria-hidden="true" />
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${typeInfo.dot}`}
+                        aria-hidden="true"
+                      />
                       <span className="font-semibold text-[var(--ink-secondary)]">
                         {typeInfo.label}
                       </span>
-                      <span className="text-[var(--ink-muted)]" aria-hidden="true">·</span>
+                      <span className="text-[var(--ink-muted)]" aria-hidden="true">
+                        ·
+                      </span>
                       <span className="font-mono-tabular font-bold text-[var(--ink-primary)] truncate">
                         {subject ? subject.code : 'DM2A'}
                       </span>
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className={`font-mono-tabular text-[11.5px] ${rel.tone}`}>
+                      <span className={`font-mono-tabular text-[11.5px] ${rel.cls}`}>
                         {rel.label}
                       </span>
                       {isAdmin && (

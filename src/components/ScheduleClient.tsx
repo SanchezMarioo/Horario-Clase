@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import dynamic from 'next/dynamic';
+import { useAuth } from '@clerk/nextjs';
 import Header from '@/components/Header';
 import SummaryCards from '@/components/SummaryCards';
 import FilterBar from '@/components/FilterBar';
@@ -14,14 +15,15 @@ import {
   FILTER_ITEMS,
 } from '@/data/scheduleData';
 import { SubjectId } from '@/types/schedule';
-import { AbsenceRecord, ModuleAbsenceStats } from '@/types/absence';
-import { AcademicEvent } from '@/types/calendar';
-import type { HomeDashboardData } from '@/lib/homeData';
-import { EMPTY_STATS_MAP } from '@/lib/absenceStats';
+import { AbsenceRecord } from '@/types/absence';
+import type { HomeDashboardData } from '@/types/home';
+import {
+  calculateModuleStatsFromRecords,
+  EMPTY_STATS_MAP,
+  statsListToMap,
+} from '@/lib/absenceStats';
 import { computeUpcomingEvents } from '@/lib/calendarUtils';
 import { getMyHomeStateAction } from '@/app/actions/home';
-import { getEventsAction } from '@/app/actions/calendar';
-import { useAuth } from '@clerk/nextjs';
 
 const loadCalendarMonthView = () => import('@/components/calendar/CalendarMonthView');
 const loadAddAbsenceModal = () => import('@/components/absences/AddAbsenceModal');
@@ -36,7 +38,6 @@ const CalendarMonthView = dynamic(loadCalendarMonthView, {
 });
 
 const AddAbsenceModal = dynamic(loadAddAbsenceModal);
-
 const MyAbsencesModal = dynamic(loadMyAbsencesModal);
 
 interface ScheduleClientProps {
@@ -47,18 +48,26 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
   const { userId, isLoaded } = useAuth();
   const [activeTab, setActiveTab] = useState<'horario' | 'calendario'>('horario');
   const [activeFilter, setActiveFilter] = useState<'all' | SubjectId>('all');
-  const [absenceStatsMap, setAbsenceStatsMap] = useState<
-    Record<SubjectId, ModuleAbsenceStats>
-  >(initialData.statsMap);
   const [absences, setAbsences] = useState<AbsenceRecord[]>(initialData.absences);
-  const [allEvents, setAllEvents] = useState<AcademicEvent[]>(initialData.allEvents);
   const [isAdmin, setIsAdmin] = useState<boolean>(initialData.isAdmin);
   const [syncedUserId, setSyncedUserId] = useState<string | null>(initialData.userId);
   const [isSyncingAccount, setIsSyncingAccount] = useState<boolean>(false);
   const [authTimedOut, setAuthTimedOut] = useState<boolean>(false);
   const [isMyAbsencesOpen, setIsMyAbsencesOpen] = useState<boolean>(false);
   const [isAddAbsenceOpen, setIsAddAbsenceOpen] = useState<boolean>(false);
-  const [addAbsenceDefaultDate, setAddAbsenceDefaultDate] = useState<string | undefined>(undefined);
+  const [addAbsenceDefaultDate, setAddAbsenceDefaultDate] = useState<string | undefined>(
+    undefined
+  );
+
+  const allEvents = initialData.allEvents;
+
+  const absenceStatsMap = useMemo(
+    () =>
+      absences.length === 0
+        ? EMPTY_STATS_MAP
+        : statsListToMap(calculateModuleStatsFromRecords(absences)),
+    [absences]
+  );
 
   const upcomingEvents = useMemo(
     () => computeUpcomingEvents(allEvents, 3),
@@ -78,46 +87,11 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
   }, [isLoaded]);
 
   useEffect(() => {
-    setAllEvents(initialData.allEvents);
-    if (initialData.userId !== null) {
-      setAbsenceStatsMap(initialData.statsMap);
-      setAbsences(initialData.absences);
-      setIsAdmin(initialData.isAdmin);
-      setSyncedUserId(initialData.userId);
-    }
-  }, [initialData]);
-
-  const refreshPersonalState = useCallback(async () => {
-    try {
-      const res = await getMyHomeStateAction();
-      if (res.success && res.data) {
-        setAbsenceStatsMap(res.data.statsMap);
-        setAbsences(res.data.absences);
-        setIsAdmin(res.data.isAdmin);
-      }
-    } catch (err) {
-      console.error('Error al actualizar faltas y estadísticas:', err);
-    }
-  }, []);
-
-  const refreshEvents = useCallback(async () => {
-    try {
-      const res = await getEventsAction();
-      if (res.success && res.data) {
-        setAllEvents(res.data);
-      }
-    } catch (err) {
-      console.error('Error al actualizar eventos:', err);
-    }
-  }, []);
-
-  useEffect(() => {
     if (!isLoaded) return;
     const targetUserId = userId ?? null;
     if (targetUserId === syncedUserId) return;
 
     if (!targetUserId) {
-      setAbsenceStatsMap(EMPTY_STATS_MAP);
       setAbsences([]);
       setIsAdmin(false);
       setSyncedUserId(null);
@@ -125,7 +99,6 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
     }
 
     let cancelled = false;
-    setAbsenceStatsMap(EMPTY_STATS_MAP);
     setAbsences([]);
     setIsSyncingAccount(true);
 
@@ -133,8 +106,7 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
       try {
         const res = await getMyHomeStateAction();
         if (cancelled) return;
-        if (res.success && res.data) {
-          setAbsenceStatsMap(res.data.statsMap);
+        if (res.success) {
           setAbsences(res.data.absences);
           setIsAdmin(res.data.isAdmin);
           setSyncedUserId(res.data.userId ?? targetUserId);
@@ -178,8 +150,10 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
   useEffect(() => {
     const preloadDeferredChunks = () => {
       void loadCalendarMonthView();
-      void loadMyAbsencesModal();
-      void loadAddAbsenceModal();
+      if (userId) {
+        void loadMyAbsencesModal();
+        void loadAddAbsenceModal();
+      }
     };
 
     if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
@@ -189,7 +163,7 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
 
     const timer = setTimeout(preloadDeferredChunks, 600);
     return () => clearTimeout(timer);
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -203,6 +177,42 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
 
   const handleSelectCategory = useCallback((categoryId: 'all' | SubjectId) => {
     setActiveFilter(categoryId);
+  }, []);
+
+  const openMyAbsences = useCallback(() => {
+    setIsMyAbsencesOpen(true);
+  }, []);
+
+  const closeMyAbsences = useCallback(() => {
+    setIsMyAbsencesOpen(false);
+  }, []);
+
+  const openAddAbsence = useCallback((dateStr?: string) => {
+    setAddAbsenceDefaultDate(dateStr);
+    setIsAddAbsenceOpen(true);
+  }, []);
+
+  const openAddAbsenceFromHeader = useCallback(() => {
+    openAddAbsence(undefined);
+  }, [openAddAbsence]);
+
+  const closeAddAbsence = useCallback(() => {
+    setIsAddAbsenceOpen(false);
+    setAddAbsenceDefaultDate(undefined);
+  }, []);
+
+  const openCalendar = useCallback(() => {
+    setActiveTab('calendario');
+  }, []);
+
+  const handleAbsenceAdded = useCallback((created: AbsenceRecord | AbsenceRecord[]) => {
+    const addedList = Array.isArray(created) ? created : [created];
+    if (addedList.length === 0) return;
+    setAbsences((prev) => [...addedList, ...prev]);
+  }, []);
+
+  const handleAbsenceDeleted = useCallback((deletedId: string) => {
+    setAbsences((prev) => prev.filter((r) => r.id !== deletedId));
   }, []);
 
   const totalAbsenceHours = useMemo(
@@ -220,11 +230,8 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
         isLoading={isPersonalLoading}
         authTimedOut={authTimedOut}
         totalAbsenceHours={totalAbsenceHours}
-        onOpenMyAbsences={() => setIsMyAbsencesOpen(true)}
-        onOpenAddAbsence={() => {
-          setAddAbsenceDefaultDate(undefined);
-          setIsAddAbsenceOpen(true);
-        }}
+        onOpenMyAbsences={openMyAbsences}
+        onOpenAddAbsence={openAddAbsenceFromHeader}
         onPreloadCalendar={preloadCalendar}
         onPreloadMyAbsences={preloadMyAbsences}
         onPreloadAddAbsence={preloadAddAbsence}
@@ -238,7 +245,9 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
               activeFilter={activeFilter}
               onSelectCategory={handleSelectCategory}
               absenceStats={absenceStatsMap}
-              onOpenMyAbsences={() => setIsMyAbsencesOpen(true)}
+              onOpenMyAbsences={openMyAbsences}
+              isSignedIn={Boolean(normalizedUserId)}
+              isAuthLoaded={isLoaded}
               isLoading={isPersonalLoading}
               authTimedOut={authTimedOut}
             />
@@ -263,8 +272,7 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
               events={upcomingEvents}
               allEvents={allEvents}
               activeFilter={activeFilter}
-              onOpenCalendar={() => setActiveTab('calendario')}
-              onRefresh={refreshEvents}
+              onOpenCalendar={openCalendar}
               isAdmin={isAdmin}
               isLoading={false}
             />
@@ -277,14 +285,10 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
             absences={absences}
             activeSubjectFilter={activeFilter}
             onSelectSubjectFilter={handleSelectCategory}
-            onRefresh={refreshEvents}
-            onAbsenceChanged={refreshPersonalState}
-            onOpenAddAbsence={(dateStr) => {
-              setAddAbsenceDefaultDate(dateStr);
-              setIsAddAbsenceOpen(true);
-            }}
+            onAbsenceDeleted={handleAbsenceDeleted}
+            onOpenAddAbsence={openAddAbsence}
             isAdmin={isAdmin}
-            isSignedIn={Boolean(userId)}
+            isSignedIn={Boolean(normalizedUserId)}
             isLoading={false}
             isAbsencesLoading={isPersonalLoading}
           />
@@ -296,11 +300,8 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
       {isAddAbsenceOpen && (
         <AddAbsenceModal
           isOpen={isAddAbsenceOpen}
-          onClose={() => {
-            setIsAddAbsenceOpen(false);
-            setAddAbsenceDefaultDate(undefined);
-          }}
-          onAbsenceAdded={refreshPersonalState}
+          onClose={closeAddAbsence}
+          onAbsenceAdded={handleAbsenceAdded}
           defaultSubjectId={activeFilter !== 'all' ? activeFilter : undefined}
           defaultDate={addAbsenceDefaultDate}
         />
@@ -309,12 +310,12 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
       {isMyAbsencesOpen && (
         <MyAbsencesModal
           isOpen={isMyAbsencesOpen}
-          onClose={() => setIsMyAbsencesOpen(false)}
-          onOpenAddModal={() => {
-            setAddAbsenceDefaultDate(undefined);
-            setIsAddAbsenceOpen(true);
-          }}
-          onAbsenceDeleted={refreshPersonalState}
+          onClose={closeMyAbsences}
+          onOpenAddModal={openAddAbsenceFromHeader}
+          absences={absences}
+          absenceStatsMap={absenceStatsMap}
+          isPersonalLoading={isPersonalLoading}
+          onAbsenceDeleted={handleAbsenceDeleted}
         />
       )}
     </div>

@@ -1,66 +1,37 @@
 'use server';
 
-import { auth, clerkClient } from '@clerk/nextjs/server';
 import { z } from 'zod';
-import { revalidatePath, updateTag } from 'next/cache';
+import { updateTag } from 'next/cache';
 import { CACHE_TAGS, getUserAbsenceCacheTags } from '@/lib/cacheTags';
 import {
   PublicActionError,
   handlePrismaNotFound,
   runAction,
 } from '@/lib/actionErrors';
-import { checkRateLimit } from '@/lib/rateLimit';
 import {
   buildAbsenceUserWhere,
   createAbsence,
   createAbsencesBatch,
-  readUserAbsences,
-  calculateAbsenceStats,
   getStudentSummaries,
 } from '@/lib/absencesStore';
 import { getScheduleBreakdownForDate } from '@/data/scheduleData';
-import {
-  calculateModuleStatsFromRecords,
-  EMPTY_STATS_LIST,
-  EMPTY_STATS_MAP,
-  statsListToMap,
-} from '@/lib/absenceStats';
 import { prisma } from '@/lib/prisma';
 import {
   getCurrentUserAuth,
-  getReadOnlyVerifiedEmail,
-  getVerifiedPrimaryEmail,
-  resolveUserDisplayName,
-  verifyAdminAuth,
+  resolveAdminTargetStudent,
 } from '@/lib/adminAuth';
 import {
   calendarDateSchema,
   cuidOrIdSchema,
+  normalizedEmailSchema,
   optionalPlainTextSchema,
-  sanitizeSingleLineText,
+  subjectIdSchema,
 } from '@/lib/validation';
-import {
-  AbsenceRecord,
-  ModuleAbsenceStats,
-  StudentAbsenceSummary,
-} from '@/types/absence';
-import { SubjectId } from '@/types/schedule';
+import { AbsenceRecord, StudentAbsenceSummary } from '@/types/absence';
+import type { ActionResult } from '@/types/actions';
 
 const createAbsenceSchema = z.object({
-  subjectId: z.enum(
-    [
-      'sub-multimedia',
-      'sub-datos',
-      'sub-interfaces',
-      'sub-gestion',
-      'sub-servicios',
-      'sub-ipe',
-      'sub-nube',
-      'sub-digitalizacion',
-      'sub-sostenibilidad',
-    ],
-    { message: 'Asignatura inválida' }
-  ),
+  subjectId: subjectIdSchema,
   date: calendarDateSchema,
   hours: z
     .number()
@@ -85,42 +56,16 @@ const targetUserSchema = z
   .object({
     userId: cuidOrIdSchema.optional(),
     userName: optionalPlainTextSchema(100, 'El nombre'),
-    userEmail: z
-      .string()
-      .trim()
-      .email('Email de alumno destino inválido')
-      .max(150)
-      .transform((val) => val.toLowerCase())
-      .optional(),
+    userEmail: normalizedEmailSchema.optional(),
   })
   .refine((t) => Boolean(t.userId || t.userEmail), 'Debes indicar un alumno destino válido')
   .optional();
-
-export type ActionResponse<T> = {
-  success: boolean;
-  data?: T;
-  error?: string;
-};
 
 function revalidateAbsenceCaches(userId?: string | null, userEmail?: string | null): void {
   for (const tag of getUserAbsenceCacheTags(userId, userEmail)) {
     updateTag(tag);
   }
   updateTag(CACHE_TAGS.absencesAdmin);
-  revalidatePath('/admin');
-}
-
-function isClerkNotFoundError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const maybeErr = error as {
-    status?: unknown;
-    errors?: Array<{ code?: unknown }>;
-  };
-  if (maybeErr.status === 404) return true;
-  return (
-    Array.isArray(maybeErr.errors) &&
-    maybeErr.errors.some((item) => item?.code === 'resource_not_found')
-  );
 }
 
 /**
@@ -129,9 +74,9 @@ function isClerkNotFoundError(error: unknown): boolean {
 export async function addAbsenceAction(
   formData: unknown,
   targetUser?: unknown
-): Promise<ActionResponse<AbsenceRecord>> {
+): Promise<ActionResult<AbsenceRecord>> {
   return runAction(async () => {
-    const { userId, userName, userEmail, isAdmin } = await getCurrentUserAuth({
+    const caller = await getCurrentUserAuth({
       key: 'absences:add',
       max: 30,
     });
@@ -139,85 +84,16 @@ export async function addAbsenceAction(
     const validatedTarget =
       targetUser !== undefined ? targetUserSchema.parse(targetUser) : undefined;
 
-    let finalUserId: string | null = userId;
-    let finalUserName: string | null = userName;
-    let finalUserEmail: string | null = userEmail || null;
-
-    if (validatedTarget && (validatedTarget.userId || validatedTarget.userEmail)) {
-      if (!isAdmin) {
-        throw new PublicActionError(
-          'Acceso denegado: Solo los administradores pueden registrar faltas para otros alumnos.'
-        );
-      }
-
-      const client = await clerkClient();
-      const requestedEmail = validatedTarget.userEmail?.trim().toLowerCase() || '';
-      const sanitizedTargetName = validatedTarget.userName
-        ? sanitizeSingleLineText(validatedTarget.userName, 100)
-        : '';
-
-      if (validatedTarget.userId) {
-        let target;
-        try {
-          target = await client.users.getUser(validatedTarget.userId);
-        } catch (error) {
-          if (isClerkNotFoundError(error)) {
-            throw new PublicActionError('El usuario destino no existe.');
-          }
-          throw error;
-        }
-
-        const verifiedEmails = new Set(
-          target.emailAddresses
-            .filter((e) => e.verification?.status === 'verified' && Boolean(e.emailAddress))
-            .map((e) => e.emailAddress.trim().toLowerCase())
-        );
-
-        if (requestedEmail && !verifiedEmails.has(requestedEmail)) {
-          throw new PublicActionError(
-            'El correo electrónico destino no coincide con un email verificado del alumno.'
-          );
-        }
-
-        finalUserId = target.id;
-        finalUserEmail = requestedEmail || getVerifiedPrimaryEmail(target) || null;
-        finalUserName =
-          sanitizedTargetName || resolveUserDisplayName(target, 'Estudiante');
-      } else if (requestedEmail) {
-        const { data: candidates } = await client.users.getUserList({
-          emailAddress: [requestedEmail],
-          limit: 2,
-        });
-
-        const matched = candidates.find((candidate) =>
-          candidate.emailAddresses.some(
-            (emailObj) =>
-              emailObj.emailAddress.trim().toLowerCase() === requestedEmail &&
-              emailObj.verification?.status === 'verified'
-          )
-        );
-
-        if (matched) {
-          finalUserId = matched.id;
-          finalUserEmail = requestedEmail;
-          finalUserName =
-            sanitizedTargetName || resolveUserDisplayName(matched, 'Estudiante');
-        } else {
-          finalUserId = null;
-          finalUserEmail = requestedEmail;
-          finalUserName = sanitizedTargetName || null;
-        }
-      }
-    }
+    const target = await resolveAdminTargetStudent(caller, validatedTarget);
 
     const record = await createAbsence(
       validatedData,
-      finalUserId,
-      finalUserName,
-      finalUserEmail
+      target.userId,
+      target.userName,
+      target.userEmail
     );
 
-    revalidateAbsenceCaches(finalUserId, finalUserEmail);
+    revalidateAbsenceCaches(target.userId, target.userEmail);
     return record;
   }, 'Error al registrar la falta');
 }
@@ -227,7 +103,7 @@ export async function addAbsenceAction(
  */
 export async function addFullDayAbsencesAction(
   formData: unknown
-): Promise<ActionResponse<AbsenceRecord[]>> {
+): Promise<ActionResult<AbsenceRecord[]>> {
   return runAction(async () => {
     const { userId, userName, userEmail } = await getCurrentUserAuth({
       key: 'absences:add-full-day',
@@ -265,7 +141,7 @@ export async function addFullDayAbsencesAction(
 /**
  * Server action para eliminar una falta de forma atómica (propietario verificado o administrador).
  */
-export async function deleteAbsenceAction(id: string): Promise<ActionResponse<boolean>> {
+export async function deleteAbsenceAction(id: string): Promise<ActionResult<boolean>> {
   return runAction(async () => {
     const { userId, userEmail, isAdmin } = await getCurrentUserAuth({
       key: 'absences:delete',
@@ -310,86 +186,10 @@ export async function deleteAbsenceAction(id: string): Promise<ActionResponse<bo
  * Server action para consultar resúmenes consolidados de alumnos (Solo Admin).
  */
 export async function getStudentSummariesAction(): Promise<
-  ActionResponse<StudentAbsenceSummary[]>
+  ActionResult<StudentAbsenceSummary[]>
 > {
-  return runAction(async () => {
-    await verifyAdminAuth({ key: 'absences:summaries', max: 40 });
-    return getStudentSummaries();
-  }, 'Error al consultar resúmenes de alumnos');
-}
-
-/**
- * Refresco ligero de estadísticas personales del usuario actual (sin reenviar eventos del calendario).
- */
-export async function getMyStatsAction(): Promise<
-  ActionResponse<Record<SubjectId, ModuleAbsenceStats>>
-> {
-  return runAction(async () => {
-    const { userId, sessionClaims } = await auth();
-    if (!userId) {
-      return EMPTY_STATS_MAP;
-    }
-
-    checkRateLimit(`absences:stats:${userId}`, 60, 60_000);
-    const userEmail = await getReadOnlyVerifiedEmail(
-      userId,
-      sessionClaims as Record<string, unknown> | undefined
-    );
-    const statsList = await calculateAbsenceStats(userId, userEmail);
-    return statsListToMap(statsList);
-  }, 'Error al actualizar estadísticas');
-}
-
-/**
- * Server action para obtener las faltas personales del usuario actual.
- */
-export async function getMyAbsencesAction(): Promise<
-  ActionResponse<{
-    records: AbsenceRecord[];
-    stats: ModuleAbsenceStats[];
-    totalHours: number;
-    justifiedHours: number;
-    unjustifiedHours: number;
-  }>
-> {
-  return runAction(async () => {
-    const { userId, sessionClaims } = await auth();
-    if (!userId) {
-      return {
-        records: [],
-        stats: EMPTY_STATS_LIST,
-        totalHours: 0,
-        justifiedHours: 0,
-        unjustifiedHours: 0,
-      };
-    }
-
-    checkRateLimit(`absences:my:${userId}`, 60, 60_000);
-
-    const userEmail = await getReadOnlyVerifiedEmail(
-      userId,
-      sessionClaims as Record<string, unknown> | undefined
-    );
-    const records = await readUserAbsences(userId, userEmail ?? undefined);
-    const stats = calculateModuleStatsFromRecords(records);
-
-    let totalRaw = 0;
-    let justifiedRaw = 0;
-    for (const r of records) {
-      totalRaw += r.hours;
-      if (r.justified) justifiedRaw += r.hours;
-    }
-
-    const totalHours = Number(totalRaw.toFixed(2));
-    const justifiedHours = Math.min(totalHours, Number(justifiedRaw.toFixed(2)));
-    const unjustifiedHours = Number(Math.max(0, totalHours - justifiedHours).toFixed(2));
-
-    return {
-      records,
-      stats,
-      totalHours,
-      justifiedHours,
-      unjustifiedHours,
-    };
-  }, 'Error al consultar faltas personales');
+  return runAction(
+    () => getStudentSummaries({ key: 'absences:summaries', max: 40 }),
+    'Error al consultar resúmenes de alumnos'
+  );
 }

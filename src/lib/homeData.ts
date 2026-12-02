@@ -1,23 +1,16 @@
 import 'server-only';
 import { auth } from '@clerk/nextjs/server';
 import { getAdminRole, getReadOnlyVerifiedEmail } from '@/lib/adminAuth';
-import { calculateAbsenceStats, readUserAbsences } from '@/lib/absencesStore';
-import { EMPTY_STATS_MAP, statsListToMap } from '@/lib/absenceStats';
+import { readUserAbsences } from '@/lib/absencesStore';
+import {
+  calculateModuleStatsFromRecords,
+  EMPTY_STATS_MAP,
+  statsListToMap,
+} from '@/lib/absenceStats';
 import { fetchPublicEvents } from '@/lib/calendarStore';
-import { AbsenceRecord, ModuleAbsenceStats } from '@/types/absence';
-import { AcademicEvent } from '@/types/calendar';
-import { SubjectId } from '@/types/schedule';
+import type { HomeDashboardData, PersonalHomeState } from '@/types/home';
 
-export interface PersonalHomeState {
-  statsMap: Record<SubjectId, ModuleAbsenceStats>;
-  absences: AbsenceRecord[];
-  isAdmin: boolean;
-  userId: string | null;
-}
-
-export interface HomeDashboardData extends PersonalHomeState {
-  allEvents: AcademicEvent[];
-}
+export type { HomeDashboardData, PersonalHomeState };
 
 /**
  * Carga pública sin cookies ni sesión para que `/` se sirva desde la Edge CDN (ISR).
@@ -53,31 +46,17 @@ export async function loadPersonalHomeState(): Promise<PersonalHomeState> {
     sessionClaims as Record<string, unknown> | undefined
   );
 
-  const [statsList, absences, role] = await Promise.all([
-    calculateAbsenceStats(userId, userEmail),
+  const [absences, role] = await Promise.all([
     readUserAbsences(userId, userEmail),
     userEmail ? getAdminRole(userEmail) : Promise.resolve({ isAdmin: false, isSuper: false }),
   ]);
+
+  const statsList = calculateModuleStatsFromRecords(absences);
 
   return {
     statsMap: statsListToMap(statsList),
     absences,
     isAdmin: role.isAdmin,
     userId,
-  };
-}
-
-/**
- * Carga completa del estado inicial (eventos públicos + datos personales si hay sesión).
- */
-export async function loadHomeDashboardData(): Promise<HomeDashboardData> {
-  const [publicData, personalState] = await Promise.all([
-    loadPublicHomeData(),
-    loadPersonalHomeState(),
-  ]);
-
-  return {
-    ...publicData,
-    ...personalState,
   };
 }

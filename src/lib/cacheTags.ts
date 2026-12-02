@@ -1,6 +1,5 @@
 export const CACHE_TAGS = {
   calendar: 'calendar-events',
-  absences: 'absences',
   absencesAdmin: 'absences-admin',
   admins: 'app-admins',
   adminRequests: 'admin-requests',

@@ -7,8 +7,9 @@ import { toast } from 'sonner';
 import {
   requestAdminAccessAction,
   getMyAdminRequestStatusAction,
-  MyAdminRequestStatus,
 } from '@/app/actions/admins';
+import type { MyAdminRequestStatus } from '@/types/admin';
+import { formatShortDate } from '@/lib/calendarUtils';
 
 interface AdminRequestCardProps {
   userEmail?: string;
@@ -51,9 +52,7 @@ export default function AdminRequestCard({ userEmail }: AdminRequestCardProps) {
         description: 'Un superadministrador revisará tu petición.',
       });
 
-      if (res.data) {
-        setRequestStatus(res.data);
-      }
+      setRequestStatus(res.data);
     });
   };
 
@@ -80,10 +79,7 @@ export default function AdminRequestCard({ userEmail }: AdminRequestCardProps) {
               Solicitud pendiente de revisión
             </h2>
             <span className="font-mono-tabular text-xs text-[var(--ink-muted)]">
-              {new Date(requestStatus.createdAt).toLocaleDateString('es-ES', {
-                day: 'numeric',
-                month: 'short',
-              })}
+              {formatShortDate(requestStatus.createdAt.slice(0, 10))}
             </span>
           </div>
 

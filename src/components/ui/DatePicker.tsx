@@ -3,6 +3,14 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+  MONTH_NAMES,
+  WEEKDAY_INITIALS,
+  buildMonthGrid,
+  formatDisplayDate,
+  getLocalTodayIso,
+  parseIsoDate,
+} from '@/lib/calendarUtils';
 
 interface DatePickerProps {
   value: string;
@@ -10,52 +18,11 @@ interface DatePickerProps {
   id?: string;
 }
 
-const MONTH_NAMES = [
-  'Enero',
-  'Febrero',
-  'Marzo',
-  'Abril',
-  'Mayo',
-  'Junio',
-  'Julio',
-  'Agosto',
-  'Septiembre',
-  'Octubre',
-  'Noviembre',
-  'Diciembre',
-];
-
-const WEEKDAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-
-function toIsoDate(y: number, m: number, d: number): string {
-  const dt = new Date(y, m, d);
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(
-    dt.getDate()
-  ).padStart(2, '0')}`;
-}
-
-function parseIsoDate(dateStr: string): Date {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  if (!y || !m || !d) return new Date();
-  return new Date(y, m - 1, d);
-}
-
-function formatDisplayDate(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  if (!y || !m || !d) return dateStr;
-  return `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`;
-}
-
 export default function DatePicker({ value, onChange, id }: DatePickerProps) {
   const [open, setOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const initialDate = useMemo(() => parseIsoDate(value), [value]);
   const [viewYear, setViewYear] = useState(initialDate.getFullYear());
@@ -76,20 +43,25 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
       Math.max(8, rect.left),
       window.innerWidth - popoverWidth - 8
     );
-    setCoords({ top, left });
+    setCoords((prev) => (prev.top === top && prev.left === left ? prev : { top, left }));
   }, []);
 
   useEffect(() => {
-    if (open) {
-      const dt = parseIsoDate(value);
-      setViewYear(dt.getFullYear());
-      setViewMonth(dt.getMonth());
-      updatePosition();
-    }
-  }, [open, value, updatePosition]);
-
-  useEffect(() => {
     if (!open) return;
+
+    const dt = parseIsoDate(value);
+    setViewYear(dt.getFullYear());
+    setViewMonth(dt.getMonth());
+    updatePosition();
+
+    let rafId: number | null = null;
+    const schedulePosition = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        updatePosition();
+      });
+    };
 
     const handleOutside = (e: MouseEvent) => {
       const target = e.target as Node;
@@ -109,46 +81,21 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
       }
     };
 
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
+    window.addEventListener('resize', schedulePosition);
+    window.addEventListener('scroll', schedulePosition, true);
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEsc, true);
     return () => {
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', schedulePosition);
+      window.removeEventListener('scroll', schedulePosition, true);
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEsc, true);
     };
-  }, [open, updatePosition]);
+  }, [open, value, updatePosition]);
 
-  const now = new Date();
-  const todayIso = toIsoDate(now.getFullYear(), now.getMonth(), now.getDate());
-
-  const cells = useMemo(() => {
-    const firstDay = new Date(viewYear, viewMonth, 1);
-    const lastDay = new Date(viewYear, viewMonth + 1, 0);
-    let startOffset = firstDay.getDay() - 1;
-    if (startOffset === -1) startOffset = 6;
-
-    const daysInMonth = lastDay.getDate();
-    const prevLastDay = new Date(viewYear, viewMonth, 0).getDate();
-
-    const list: { dateStr: string; day: number; inMonth: boolean }[] = [];
-
-    for (let i = startOffset - 1; i >= 0; i--) {
-      const d = prevLastDay - i;
-      list.push({ dateStr: toIsoDate(viewYear, viewMonth - 1, d), day: d, inMonth: false });
-    }
-    for (let d = 1; d <= daysInMonth; d++) {
-      list.push({ dateStr: toIsoDate(viewYear, viewMonth, d), day: d, inMonth: true });
-    }
-    const needed = list.length > 35 ? 42 : 35;
-    const rem = needed - list.length;
-    for (let d = 1; d <= rem; d++) {
-      list.push({ dateStr: toIsoDate(viewYear, viewMonth + 1, d), day: d, inMonth: false });
-    }
-    return list;
-  }, [viewYear, viewMonth]);
+  const todayIso = getLocalTodayIso();
+  const cells = useMemo(() => buildMonthGrid(viewYear, viewMonth), [viewYear, viewMonth]);
 
   const prevMonth = () => {
     const dt = new Date(viewYear, viewMonth - 1, 1);
@@ -163,7 +110,7 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
   };
 
   const popover =
-    open && mounted
+    open && typeof document !== 'undefined'
       ? createPortal(
           <div
             ref={popoverRef}
@@ -199,7 +146,7 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
             </div>
 
             <div className="grid grid-cols-7 gap-1 mb-1">
-              {WEEKDAYS.map((w) => (
+              {WEEKDAY_INITIALS.map((w) => (
                 <div
                   key={w}
                   className="text-center font-mono-tabular text-[11px] font-semibold text-[var(--ink-muted)] py-0.5"
@@ -227,12 +174,12 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
                         ? 'bg-[var(--sig-active)] text-[var(--sig-active-ink)] font-bold'
                         : isToday
                         ? 'bg-[var(--sig-active-bg)] text-[var(--sig-active)] border border-[var(--sig-active)] font-bold'
-                        : cell.inMonth
+                        : cell.isCurrentMonth
                         ? 'text-[var(--ink-primary)] hover:bg-[var(--bg-elevated)]'
                         : 'text-[var(--ink-muted)] opacity-50 hover:opacity-80'
                     }`}
                   >
-                    {cell.day}
+                    {cell.dayNumber}
                   </button>
                 );
               })}

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { memo, useEffect, useState } from 'react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
 import { TimeSlot, SubjectId } from '@/types/schedule';
 import { ModuleAbsenceStats } from '@/types/absence';
 import { SUBJECT_MAP } from '@/data/scheduleData';
@@ -32,10 +32,13 @@ function parseMinutes(hhmm: string): number {
   return h * 60 + m;
 }
 
-function isTimeInSlot(timeRange: string, nowMinutes: number): boolean {
-  const parts = timeRange.split('–').map((s) => s.trim());
-  if (parts.length !== 2) return false;
-  return nowMinutes >= parseMinutes(parts[0]) && nowMinutes < parseMinutes(parts[1]);
+function parseTimeRange(timeRange: string): { start: number; end: number } | null {
+  const parts = timeRange.split('–');
+  if (parts.length !== 2) return null;
+  return {
+    start: parseMinutes(parts[0].trim()),
+    end: parseMinutes(parts[1].trim()),
+  };
 }
 
 function ScheduleTableComponent({
@@ -48,22 +51,47 @@ function ScheduleTableComponent({
   const [mobileDay, setMobileDay] = useState<DayKey>('monday');
 
   useEffect(() => {
-    const syncNow = () => {
+    const readNowMeta = () => {
       const d = new Date();
-      const idx = d.getDay();
-      setNowMeta({
-        dayIndex: idx,
+      return {
+        dayIndex: d.getDay(),
         minutes: d.getHours() * 60 + d.getMinutes(),
-      });
-      const match = DAYS.find((day) => day.dayIndex === idx);
-      if (match) setMobileDay(match.key);
+      };
     };
-    syncNow();
-    const id = window.setInterval(syncNow, 60000);
+
+    const initial = readNowMeta();
+    setNowMeta(initial);
+    const match = DAYS.find((day) => day.dayIndex === initial.dayIndex);
+    if (match) setMobileDay(match.key);
+
+    const id = window.setInterval(() => {
+      setNowMeta(readNowMeta());
+    }, 60000);
     return () => window.clearInterval(id);
   }, []);
 
+  const { slotRanges, subjectDaysMap } = useMemo(() => {
+    const ranges = slots.map((slot) => parseTimeRange(slot.time));
+    const daysBySubject = new Map<SubjectId, Set<DayKey>>();
+
+    for (const slot of slots) {
+      if (slot.type !== 'class') continue;
+      for (const day of DAYS) {
+        const subjectId = slot.classes[day.key].subjectId;
+        let set = daysBySubject.get(subjectId);
+        if (!set) {
+          set = new Set<DayKey>();
+          daysBySubject.set(subjectId, set);
+        }
+        set.add(day.key);
+      }
+    }
+
+    return { slotRanges: ranges, subjectDaysMap: daysBySubject };
+  }, [slots]);
+
   const hasFilter = activeFilter !== 'all';
+  const filteredSubjectDays = hasFilter ? subjectDaysMap.get(activeFilter) : undefined;
 
   return (
     <div className="w-full bg-[var(--bg-panel)] border border-[var(--rule-medium)] rounded-[2px] overflow-hidden">
@@ -75,11 +103,7 @@ function ScheduleTableComponent({
         {DAYS.map((day) => {
           const isMobileActive = mobileDay === day.key;
           const isToday = nowMeta?.dayIndex === day.dayIndex;
-          const hasFilteredClass =
-            hasFilter &&
-            slots.some(
-              (s) => s.type === 'class' && s.classes[day.key].subjectId === activeFilter
-            );
+          const hasFilteredClass = Boolean(filteredSubjectDays?.has(day.key));
 
           return (
             <button
@@ -143,11 +167,14 @@ function ScheduleTableComponent({
 
           <tbody>
             {slots.map((slot, index) => {
+              const range = slotRanges[index];
               const isCurrentSlot =
                 nowMeta !== null &&
                 nowMeta.dayIndex >= 1 &&
                 nowMeta.dayIndex <= 5 &&
-                isTimeInSlot(slot.time, nowMeta.minutes);
+                range !== null &&
+                nowMeta.minutes >= range.start &&
+                nowMeta.minutes < range.end;
 
               if (slot.type === 'break') {
                 return (
@@ -207,11 +234,14 @@ function ScheduleTableComponent({
                     const hasDanger = stat && stat.status === 'danger';
                     const hasAbsences = stat && stat.totalAbsenceHours > 0;
 
-                    const rightMeta = hasAbsences && stat
-                      ? stat.isLimitExceeded
-                        ? 'Sin margen'
-                        : `${Number(stat.remainingHours.toFixed(1)).toString().replace('.', ',')}h lib.`
-                      : mod.tableBadge;
+                    const rightMeta =
+                      hasAbsences && stat
+                        ? stat.isLimitExceeded
+                          ? 'Sin margen'
+                          : `${Number(stat.remainingHours.toFixed(1))
+                              .toString()
+                              .replace('.', ',')}h lib.`
+                        : mod.tableBadge;
 
                     return (
                       <td

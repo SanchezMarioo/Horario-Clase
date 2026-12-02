@@ -1,9 +1,8 @@
 'use client';
 
-import React, { memo } from 'react';
+import React, { memo, useMemo } from 'react';
 import { SubjectModule, SubjectId } from '@/types/schedule';
 import { ModuleAbsenceStats } from '@/types/absence';
-import { useAuth } from '@clerk/nextjs';
 
 interface SummaryCardsProps {
   modules: SubjectModule[];
@@ -11,6 +10,8 @@ interface SummaryCardsProps {
   onSelectCategory: (categoryId: 'all' | SubjectId) => void;
   absenceStats?: Record<SubjectId, ModuleAbsenceStats>;
   onOpenMyAbsences?: () => void;
+  isSignedIn: boolean;
+  isAuthLoaded: boolean;
   isLoading?: boolean;
   authTimedOut?: boolean;
 }
@@ -29,29 +30,41 @@ function SummaryCardsComponent({
   onSelectCategory,
   absenceStats,
   onOpenMyAbsences,
+  isSignedIn,
+  isAuthLoaded,
   isLoading = false,
   authTimedOut = false,
 }: SummaryCardsProps) {
-  const { isSignedIn, isLoaded } = useAuth();
-  const showGuestFallback = !isLoaded && authTimedOut;
+  const showGuestFallback = !isAuthLoaded && authTimedOut;
 
-  const statsList = absenceStats ? Object.values(absenceStats) : [];
-  const totalPersonalHours = statsList.reduce((sum, s) => sum + s.totalAbsenceHours, 0);
-  const dangerCount = statsList.filter((s) => s.status === 'danger').length;
-  const warningCount = statsList.filter((s) => s.status === 'warning').length;
+  const { totalPersonalHours, dangerCount, warningCount } = useMemo(() => {
+    if (!absenceStats) {
+      return { totalPersonalHours: 0, dangerCount: 0, warningCount: 0 };
+    }
+    let total = 0;
+    let danger = 0;
+    let warning = 0;
+    for (const stat of Object.values(absenceStats)) {
+      total += stat.totalAbsenceHours;
+      if (stat.status === 'danger') danger += 1;
+      else if (stat.status === 'warning') warning += 1;
+    }
+    return {
+      totalPersonalHours: total,
+      dangerCount: danger,
+      warningCount: warning,
+    };
+  }, [absenceStats]);
 
   return (
-    <aside
-      aria-label="Control de faltas por módulo"
-      className="w-full flex flex-col"
-    >
+    <aside aria-label="Control de faltas por módulo" className="w-full flex flex-col">
       <div className="pb-2.5 border-b border-[var(--ink-primary)] flex items-baseline justify-between gap-2">
         <div className="min-w-0">
           <h2 className="text-base font-bold text-[var(--ink-primary)] tracking-[-0.01em]">
             Control del 12% por módulo
           </h2>
           <p className="text-xs text-[var(--ink-muted)] mt-0.5">
-            {!isLoaded && !showGuestFallback ? (
+            {!isAuthLoaded && !showGuestFallback ? (
               'Comprobando sesión...'
             ) : isLoading ? (
               'Cargando tus faltas del 12%...'
@@ -64,12 +77,14 @@ function SummaryCardsComponent({
                   </strong>
                   {dangerCount > 0 && (
                     <span className="text-[var(--sig-danger)] font-semibold">
-                      {' '}· {dangerCount} en límite
+                      {' '}
+                      · {dangerCount} en límite
                     </span>
                   )}
                   {warningCount > 0 && (
                     <span className="text-[var(--sig-warn)] font-semibold">
-                      {' '}· {warningCount} en aviso
+                      {' '}
+                      · {warningCount} en aviso
                     </span>
                   )}
                 </>
@@ -79,7 +94,10 @@ function SummaryCardsComponent({
             ) : (
               <>
                 Cifras del currículo ·{' '}
-                <a href="/sign-in" className="text-[var(--sig-active)] hover:underline font-semibold">
+                <a
+                  href="/sign-in"
+                  className="text-[var(--sig-active)] hover:underline font-semibold"
+                >
                   Inicia sesión
                 </a>{' '}
                 para guardar faltas

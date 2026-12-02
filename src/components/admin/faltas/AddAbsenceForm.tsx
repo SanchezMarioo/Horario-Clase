@@ -4,6 +4,8 @@ import React, { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { SubjectId } from '@/types/schedule';
 import { SUBJECT_MODULES } from '@/data/scheduleData';
+import { getLocalTodayIso } from '@/lib/calendarUtils';
+import type { StudentOption } from '@/lib/absenceMatching';
 import DatePicker from '@/components/ui/DatePicker';
 
 interface AddAbsenceFormProps {
@@ -20,7 +22,7 @@ interface AddAbsenceFormProps {
     };
   }) => Promise<boolean>;
   isPending: boolean;
-  studentsList?: { key: string; userId?: string; userName: string; userEmail: string }[];
+  studentsList?: StudentOption[];
   currentStudentKey?: string;
 }
 
@@ -30,16 +32,8 @@ export default function AddAbsenceForm({
   studentsList = [],
   currentStudentKey,
 }: AddAbsenceFormProps) {
-  const getTodayStr = () => {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  };
-
   const [subjectId, setSubjectId] = useState<SubjectId>('sub-multimedia');
-  const [date, setDate] = useState<string>(getTodayStr());
+  const [date, setDate] = useState<string>(() => getLocalTodayIso());
   const [hours, setHours] = useState<number>(1);
   const [justified, setJustified] = useState<boolean>(false);
   const [notes, setNotes] = useState<string>('');
@@ -59,7 +53,8 @@ export default function AddAbsenceForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    let targetUser: { userId?: string; userName?: string; userEmail?: string } | undefined = undefined;
+    let targetUser: { userId?: string; userName?: string; userEmail?: string } | undefined =
+      undefined;
     if (targetStudentId !== 'me') {
       const found = studentsList.find(
         (s) =>

@@ -6,7 +6,6 @@ import {
   getStudentSummaries,
   readAllAbsencesForAdmin,
 } from '@/lib/absencesStore';
-import { calculateModuleStatsFromRecords } from '@/lib/absenceStats';
 import { fetchPublicEvents } from '@/lib/calendarStore';
 import { fetchAdminsList, fetchPendingAdminRequestsList } from '@/lib/adminStore';
 import { getFreshAdminRole, getRequestVerifiedEmail } from '@/lib/adminAuth';
@@ -79,18 +78,9 @@ async function AdminDashboardLoader({
     isSuper ? fetchPendingAdminRequestsList() : Promise.resolve([]),
   ]);
 
-  const myRecords = initialRecords.filter(
-    (r) =>
-      r.createdBy === userId ||
-      (!r.createdBy &&
-        Boolean(userEmail && r.createdByEmail?.trim().toLowerCase() === userEmail))
-  );
-  const initialStats = calculateModuleStatsFromRecords(myRecords);
-
   return (
     <AdminDashboard
       initialRecords={initialRecords}
-      initialStats={initialStats}
       initialSummaries={initialSummaries}
       initialEvents={initialEvents}
       initialAdmins={initialAdmins}
