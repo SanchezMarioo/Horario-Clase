@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { AcademicEvent, CalendarEventType } from '@/types/calendar';
+import { AbsenceRecord } from '@/types/absence';
 import { SubjectId } from '@/types/schedule';
 import { SUBJECT_MODULES, SUBJECT_MAP } from '@/data/scheduleData';
 import {
@@ -20,18 +21,26 @@ import {
   moveEventDateAction,
   toggleEventCompleteAction,
 } from '@/app/actions/calendar';
+import { deleteAbsenceAction } from '@/app/actions/absences';
 import { toast } from 'sonner';
 
 const loadAddEventModal = () => import('./AddEventModal');
 const AddEventModal = dynamic(loadAddEventModal);
 
+type CalendarFilterType = 'all' | CalendarEventType | 'absence';
+
 interface CalendarMonthViewProps {
   events: AcademicEvent[];
+  absences?: AbsenceRecord[];
   activeSubjectFilter?: 'all' | SubjectId;
   onSelectSubjectFilter?: (subjectId: 'all' | SubjectId) => void;
   onRefresh?: () => void;
+  onAbsenceChanged?: () => void;
+  onOpenAddAbsence?: (dateStr: string) => void;
   isAdmin?: boolean;
+  isSignedIn?: boolean;
   isLoading?: boolean;
+  isAbsencesLoading?: boolean;
 }
 
 const MONTH_NAMES = [
@@ -80,6 +89,11 @@ function formatShortDate(dateStr: string): string {
   if (!y || !m || !d) return dateStr;
   const dt = new Date(y, m - 1, d);
   return dt.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+}
+
+function formatHours(hours: number): string {
+  const rounded = Number(hours.toFixed(1));
+  return `${rounded}h`;
 }
 
 function getRelativeDayLabel(dateStr: string): { label: string; cls: string } {
@@ -135,25 +149,35 @@ function getEventTypeMeta(type: CalendarEventType) {
 
 export default function CalendarMonthView({
   events,
+  absences = [],
   activeSubjectFilter,
   onSelectSubjectFilter,
   onRefresh,
+  onAbsenceChanged,
+  onOpenAddAbsence,
   isAdmin = false,
+  isSignedIn = false,
   isLoading = false,
+  isAbsencesLoading = false,
 }: CalendarMonthViewProps) {
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [selectedDateStr, setSelectedDateStr] = useState<string>(() => getTodayStr());
-  const [filterType, setFilterType] = useState<'all' | CalendarEventType>('all');
+  const [filterType, setFilterType] = useState<CalendarFilterType>('all');
   const [localSubjectFilter, setLocalSubjectFilter] = useState<'all' | SubjectId>('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<AcademicEvent | null>(null);
   const [draggedEvent, setDraggedEvent] = useState<AcademicEvent | null>(null);
   const [dragOverDateStr, setDragOverDateStr] = useState<string | null>(null);
   const [localEvents, setLocalEvents] = useState<AcademicEvent[]>(events);
+  const [localAbsences, setLocalAbsences] = useState<AbsenceRecord[]>(absences);
 
   useEffect(() => {
     setLocalEvents(events);
   }, [events]);
+
+  useEffect(() => {
+    setLocalAbsences(absences);
+  }, [absences]);
 
   useEffect(() => {
     if (isAdmin) {
@@ -227,6 +251,7 @@ export default function CalendarMonthView({
   }, [year, month]);
 
   const filteredEvents = useMemo(() => {
+    if (filterType === 'absence') return [];
     return localEvents.filter((ev) => {
       if (filterType !== 'all' && ev.type !== filterType) return false;
       if (
@@ -240,6 +265,16 @@ export default function CalendarMonthView({
     });
   }, [localEvents, filterType, effectiveSubjectFilter]);
 
+  const filteredAbsences = useMemo(() => {
+    if (filterType !== 'all' && filterType !== 'absence') return [];
+    return localAbsences.filter((a) => {
+      if (effectiveSubjectFilter !== 'all' && a.subjectId !== effectiveSubjectFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [localAbsences, filterType, effectiveSubjectFilter]);
+
   const eventsByDate = useMemo(() => {
     const map: Record<string, AcademicEvent[]> = {};
     for (const ev of filteredEvents) {
@@ -249,9 +284,28 @@ export default function CalendarMonthView({
     return map;
   }, [filteredEvents]);
 
+  const absencesByDate = useMemo(() => {
+    const map: Record<string, AbsenceRecord[]> = {};
+    for (const ab of filteredAbsences) {
+      if (!map[ab.date]) map[ab.date] = [];
+      map[ab.date].push(ab);
+    }
+    return map;
+  }, [filteredAbsences]);
+
   const selectedDayEvents = useMemo(
     () => eventsByDate[selectedDateStr] || [],
     [eventsByDate, selectedDateStr]
+  );
+
+  const selectedDayAbsences = useMemo(
+    () => absencesByDate[selectedDateStr] || [],
+    [absencesByDate, selectedDateStr]
+  );
+
+  const selectedDayAbsenceHours = useMemo(
+    () => selectedDayAbsences.reduce((sum, a) => sum + a.hours, 0),
+    [selectedDayAbsences]
   );
 
   const monthSummary = useMemo(() => {
@@ -272,9 +326,33 @@ export default function CalendarMonthView({
       exams: inMonth.filter((e) => e.type === 'exam').length,
       assignments: inMonth.filter((e) => e.type === 'assignment').length,
       projects: inMonth.filter((e) => e.type === 'project').length,
-      items: inMonth.filter((e) => filterType === 'all' || e.type === filterType),
+      items:
+        filterType === 'absence'
+          ? []
+          : inMonth.filter((e) => filterType === 'all' || e.type === filterType),
     };
   }, [localEvents, year, month, effectiveSubjectFilter, filterType]);
+
+  const monthAbsenceSummary = useMemo(() => {
+    const prefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
+    const inMonth = localAbsences.filter((a) => {
+      if (!a.date.startsWith(prefix)) return false;
+      if (effectiveSubjectFilter !== 'all' && a.subjectId !== effectiveSubjectFilter) {
+        return false;
+      }
+      return true;
+    });
+    const totalHours = inMonth.reduce((sum, a) => sum + a.hours, 0);
+    const unjustifiedHours = inMonth
+      .filter((a) => !a.justified)
+      .reduce((sum, a) => sum + a.hours, 0);
+    return {
+      count: inMonth.length,
+      totalHours,
+      unjustifiedHours,
+      items: inMonth.slice().sort((a, b) => b.date.localeCompare(a.date)),
+    };
+  }, [localAbsences, year, month, effectiveSubjectFilter]);
 
   const upcomingList = useMemo(() => {
     return filteredEvents
@@ -282,6 +360,30 @@ export default function CalendarMonthView({
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(0, 6);
   }, [filteredEvents, todayStr]);
+
+  const handleDeleteAbsence = (absence: AbsenceRecord) => {
+    const mod = SUBJECT_MAP[absence.subjectId];
+    const modLabel = mod ? `${mod.code} · ${formatHours(absence.hours)}` : formatHours(absence.hours);
+    toast(`¿Eliminar falta (${modLabel})?`, {
+      description: 'Se recalculará tu margen del 12% en el módulo.',
+      action: {
+        label: 'Eliminar',
+        onClick: async () => {
+          const previous = localAbsences;
+          setLocalAbsences((prev) => prev.filter((a) => a.id !== absence.id));
+          const res = await deleteAbsenceAction(absence.id);
+          if (!res.success) {
+            setLocalAbsences(previous);
+            toast.error('Error al eliminar falta', { description: res.error });
+            return;
+          }
+          toast.success('Falta eliminada');
+          if (onAbsenceChanged) onAbsenceChanged();
+        },
+      },
+      cancel: { label: 'Cancelar', onClick: () => {} },
+    });
+  };
 
   const handleDelete = (id: string, title: string) => {
     toast(`¿Eliminar "${title}"?`, {
@@ -375,12 +477,13 @@ export default function CalendarMonthView({
 
   const selectedRel = getRelativeDayLabel(selectedDateStr);
   const isFiltered = filterType !== 'all' || effectiveSubjectFilter !== 'all';
-  const filterTitleMap: Record<'all' | CalendarEventType, string> = {
+  const filterTitleMap: Record<CalendarFilterType, string> = {
     all: 'Eventos',
     exam: 'Exámenes',
     assignment: 'Tareas',
     project: 'Proyectos',
     reminder: 'Avisos',
+    absence: 'Mis faltas',
   };
   const filteredSortedAll = useMemo(() => {
     const upcoming = filteredEvents
@@ -402,6 +505,14 @@ export default function CalendarMonthView({
     return [...upcoming, ...past];
   }, [monthSummary.items, todayStr]);
 
+  const sortedAllAbsences = useMemo(
+    () => filteredAbsences.slice().sort((a, b) => b.date.localeCompare(a.date)),
+    [filteredAbsences]
+  );
+
+  const absenceListItems =
+    monthAbsenceSummary.items.length > 0 ? monthAbsenceSummary.items : sortedAllAbsences;
+
   const directListItems = isFiltered
     ? sortedMonthFiltered.length > 0
       ? sortedMonthFiltered
@@ -409,13 +520,18 @@ export default function CalendarMonthView({
     : upcomingList.length > 0
     ? upcomingList
     : sortedMonthFiltered.slice(0, 6);
-  const directListHeading = isFiltered
-    ? monthSummary.items.length > 0
-      ? `${filterTitleMap[filterType]} en ${MONTH_NAMES[month]} (${monthSummary.items.length})`
-      : `${filterTitleMap[filterType]} del curso (${filteredSortedAll.length})`
-    : upcomingList.length > 0
-    ? 'Próximas fechas del curso'
-    : `Eventos de ${MONTH_NAMES[month]}`;
+  const directListHeading =
+    filterType === 'absence'
+      ? monthAbsenceSummary.items.length > 0
+        ? `Tus faltas en ${MONTH_NAMES[month]} (${monthAbsenceSummary.items.length})`
+        : `Tus faltas registradas (${sortedAllAbsences.length})`
+      : isFiltered
+      ? monthSummary.items.length > 0
+        ? `${filterTitleMap[filterType]} en ${MONTH_NAMES[month]} (${monthSummary.items.length})`
+        : `${filterTitleMap[filterType]} del curso (${filteredSortedAll.length})`
+      : upcomingList.length > 0
+      ? 'Próximas fechas del curso'
+      : `Eventos de ${MONTH_NAMES[month]}`;
 
   const monthSummaryBlock = (
     <div className="flex flex-col gap-2">
@@ -424,18 +540,18 @@ export default function CalendarMonthView({
           Resumen de {MONTH_NAMES[month]}
         </span>
         <span className="font-mono-tabular text-[var(--ink-muted)]">
-          {monthSummary.total} en total
+          {monthSummary.total} eventos{monthAbsenceSummary.totalHours > 0 ? ` · ${formatHours(monthAbsenceSummary.totalHours)} faltas` : ''}
         </span>
       </div>
-      <div className="grid grid-cols-3 divide-x divide-[var(--rule-medium)] border-y border-[var(--rule-medium)] bg-[var(--bg-panel)]">
+      <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--rule-medium)] border-y border-[var(--rule-medium)] bg-[var(--bg-panel)]">
         <button
           type="button"
           onClick={() => setFilterType(filterType === 'exam' ? 'all' : 'exam')}
-          className={`px-3 py-2 text-left transition-colors cursor-pointer ${
+          className={`px-2.5 py-2 text-left transition-colors cursor-pointer ${
             filterType === 'exam' ? 'bg-[var(--sig-active-bg)]' : 'hover:bg-[var(--bg-elevated)]'
           }`}
         >
-          <span className="block text-xs text-[var(--sig-danger)] font-semibold">
+          <span className="block text-[11px] text-[var(--sig-danger)] font-semibold">
             Exámenes
           </span>
           <span className="font-mono-tabular text-base font-bold text-[var(--ink-primary)]">
@@ -445,11 +561,11 @@ export default function CalendarMonthView({
         <button
           type="button"
           onClick={() => setFilterType(filterType === 'assignment' ? 'all' : 'assignment')}
-          className={`px-3 py-2 text-left transition-colors cursor-pointer ${
+          className={`px-2.5 py-2 text-left transition-colors cursor-pointer ${
             filterType === 'assignment' ? 'bg-[var(--sig-active-bg)]' : 'hover:bg-[var(--bg-elevated)]'
           }`}
         >
-          <span className="block text-xs text-[var(--sig-task)] font-semibold">
+          <span className="block text-[11px] text-[var(--sig-task)] font-semibold">
             Tareas
           </span>
           <span className="font-mono-tabular text-base font-bold text-[var(--ink-primary)]">
@@ -459,15 +575,29 @@ export default function CalendarMonthView({
         <button
           type="button"
           onClick={() => setFilterType(filterType === 'project' ? 'all' : 'project')}
-          className={`px-3 py-2 text-left transition-colors cursor-pointer ${
+          className={`px-2.5 py-2 text-left transition-colors cursor-pointer ${
             filterType === 'project' ? 'bg-[var(--sig-active-bg)]' : 'hover:bg-[var(--bg-elevated)]'
           }`}
         >
-          <span className="block text-xs text-[var(--sig-event)] font-semibold">
+          <span className="block text-[11px] text-[var(--sig-event)] font-semibold">
             Proyectos
           </span>
           <span className="font-mono-tabular text-base font-bold text-[var(--ink-primary)]">
             {monthSummary.projects}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setFilterType(filterType === 'absence' ? 'all' : 'absence')}
+          className={`px-2.5 py-2 text-left transition-colors cursor-pointer ${
+            filterType === 'absence' ? 'bg-[var(--sig-active-bg)]' : 'hover:bg-[var(--bg-elevated)]'
+          }`}
+        >
+          <span className="block text-[11px] text-[var(--sig-warn)] font-semibold">
+            Mis faltas
+          </span>
+          <span className="font-mono-tabular text-base font-bold text-[var(--ink-primary)]">
+            {isSignedIn ? formatHours(monthAbsenceSummary.totalHours) : '—'}
           </span>
         </button>
       </div>
@@ -480,7 +610,65 @@ export default function CalendarMonthView({
         {directListHeading}
       </span>
 
-      {directListItems.length === 0 ? (
+      {filterType === 'absence' ? (
+        !isSignedIn ? (
+          <p className="text-xs text-[var(--ink-muted)] m-0">
+            Inicia sesión con tu cuenta para ver tus faltas personales en el calendario.
+          </p>
+        ) : absenceListItems.length === 0 ? (
+          <p className="text-xs text-[var(--ink-muted)] m-0">
+            No tienes faltas registradas con este filtro.
+          </p>
+        ) : (
+          <ul className="divide-y divide-[var(--rule-hairline)] border-y border-[var(--rule-hairline)] m-0 p-0 list-none">
+            {absenceListItems.slice(0, 8).map((ab) => {
+              const subject = SUBJECT_MAP[ab.subjectId];
+              const rel = getRelativeDayLabel(ab.date);
+
+              return (
+                <li key={ab.id}>
+                  <button
+                    type="button"
+                    onClick={() => handleJumpToDate(ab.date)}
+                    className="w-full text-left py-2 px-1.5 rounded-[2px] hover:bg-[var(--bg-elevated)] transition-colors duration-100 cursor-pointer flex items-center justify-between gap-2"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`w-2 h-2 rounded-[1px] shrink-0 ${
+                          ab.justified ? 'bg-[var(--sig-ok)]' : 'bg-[var(--sig-warn)]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[var(--ink-primary)] truncate">
+                          {subject ? `${subject.code} · ${subject.shortName}` : ab.subjectId}
+                        </div>
+                        <div className="font-mono-tabular text-[11px] text-[var(--ink-muted)]">
+                          {ab.justified ? 'Justificada' : 'Injustificada'} · {formatShortDate(ab.date)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        className={`font-mono-tabular text-[11px] font-bold ${
+                          ab.justified ? 'text-[var(--sig-ok)]' : 'text-[var(--sig-warn)]'
+                        }`}
+                      >
+                        {formatHours(ab.hours)}
+                      </span>
+                      <span className={`font-mono-tabular text-[11px] ${rel.cls}`}>
+                        {rel.label}
+                      </span>
+                      <ArrowUpRight size={13} className="text-[var(--ink-muted)]" />
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )
+      ) : directListItems.length === 0 ? (
         <p className="text-xs text-[var(--ink-muted)] m-0">
           No hay eventos que coincidan con este filtro.
         </p>
@@ -587,17 +775,18 @@ export default function CalendarMonthView({
 
           <div className="inline-flex flex-wrap items-center gap-1">
             {[
-              { id: 'all', label: 'Todos', dot: null },
-              { id: 'exam', label: 'Exámenes', dot: 'bg-[var(--sig-danger)]' },
-              { id: 'assignment', label: 'Tareas', dot: 'bg-[var(--sig-task)]' },
-              { id: 'project', label: 'Proyectos', dot: 'bg-[var(--sig-event)]' },
+              { id: 'all', label: 'Todos', dot: null, isSquare: false },
+              { id: 'exam', label: 'Exámenes', dot: 'bg-[var(--sig-danger)]', isSquare: false },
+              { id: 'assignment', label: 'Tareas', dot: 'bg-[var(--sig-task)]', isSquare: false },
+              { id: 'project', label: 'Proyectos', dot: 'bg-[var(--sig-event)]', isSquare: false },
+              { id: 'absence', label: 'Faltas', dot: 'bg-[var(--sig-warn)]', isSquare: true },
             ].map((f) => {
               const active = filterType === f.id;
               return (
                 <button
                   key={f.id}
                   type="button"
-                  onClick={() => setFilterType(f.id as 'all' | CalendarEventType)}
+                  onClick={() => setFilterType(f.id as CalendarFilterType)}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-[2px] border transition-colors duration-100 cursor-pointer ${
                     active
                       ? 'bg-[var(--ink-primary)] border-[var(--ink-primary)] text-[var(--bg-panel)] font-semibold'
@@ -606,7 +795,9 @@ export default function CalendarMonthView({
                 >
                   {f.dot && (
                     <span
-                      className={`w-1.5 h-1.5 rounded-full ${active ? 'bg-[var(--bg-panel)]' : f.dot}`}
+                      className={`w-1.5 h-1.5 ${f.isSquare ? 'rounded-[1px]' : 'rounded-full'} ${
+                        active ? 'bg-[var(--bg-panel)]' : f.dot
+                      }`}
                       aria-hidden="true"
                     />
                   )}
@@ -648,6 +839,9 @@ export default function CalendarMonthView({
           <div className="grid grid-cols-7 divide-x divide-y divide-[var(--rule-hairline)]">
             {calendarCells.map((cell) => {
               const dayEvents = eventsByDate[cell.dateStr] || [];
+              const dayAbsences = !isAbsencesLoading ? absencesByDate[cell.dateStr] || [] : [];
+              const dayAbsenceHours = dayAbsences.reduce((sum, a) => sum + a.hours, 0);
+              const hasUnjustifiedAbsence = dayAbsences.some((a) => !a.justified);
               const isSelected = cell.dateStr === selectedDateStr;
               const isToday = cell.dateStr === todayStr;
               const isDragOver = dragOverDateStr === cell.dateStr && draggedEvent?.date !== cell.dateStr;
@@ -718,6 +912,24 @@ export default function CalendarMonthView({
                     </button>
 
                     <div className="flex items-center gap-1">
+                      {dayAbsences.length > 0 && (
+                        <span
+                          title={`${dayAbsences.length} ${dayAbsences.length === 1 ? 'falta' : 'faltas'} (${formatHours(dayAbsenceHours)})`}
+                          className={`hidden sm:inline-flex items-center gap-1 font-mono-tabular text-[10px] font-bold px-1 py-0.5 rounded-[2px] border leading-none ${
+                            hasUnjustifiedAbsence
+                              ? 'bg-[var(--sig-warn-bg)] text-[var(--sig-warn)] border-[rgba(135,82,14,0.28)]'
+                              : 'bg-[var(--sig-ok-bg)] text-[var(--sig-ok)] border-[rgba(46,107,70,0.28)]'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-[1px] shrink-0 ${
+                              hasUnjustifiedAbsence ? 'bg-[var(--sig-warn)]' : 'bg-[var(--sig-ok)]'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span>{formatHours(dayAbsenceHours)}</span>
+                        </span>
+                      )}
                       {dayEvents.length > 0 && (
                         <span className="font-mono-tabular text-[11px] font-semibold text-[var(--ink-muted)]">
                           {dayEvents.length}
@@ -739,17 +951,17 @@ export default function CalendarMonthView({
                     </div>
                   </div>
 
-                  {/* Móvil: puntos semánticos limpios sin texto partido; Escritorio: texto inline legible sin tachaduras */}
+                  {/* Móvil: puntos semánticos para eventos y cuadrados para faltas; Escritorio: texto inline */}
                   {isLoading ? (
                     <div className="flex flex-col gap-1 w-full">
                       {cell.isCurrentMonth && cell.dayNumber % 5 === 0 && (
                         <span className="tech-skeleton h-3.5 w-full block" />
                       )}
                     </div>
-                  ) : dayEvents.length > 0 ? (
+                  ) : dayEvents.length > 0 || dayAbsences.length > 0 ? (
                     <>
                       <div className="flex sm:hidden flex-wrap items-center gap-1 pt-0.5">
-                        {dayEvents.slice(0, 4).map((ev) => {
+                        {dayEvents.slice(0, 3).map((ev) => {
                           const meta = getEventTypeMeta(ev.type);
                           return (
                             <span
@@ -761,6 +973,15 @@ export default function CalendarMonthView({
                             />
                           );
                         })}
+                        {dayAbsences.slice(0, 2).map((ab) => (
+                          <span
+                            key={ab.id}
+                            className={`w-2 h-2 rounded-[1px] ${
+                              ab.justified ? 'bg-[var(--sig-ok)]' : 'bg-[var(--sig-warn)]'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        ))}
                       </div>
 
                       <div className="hidden sm:flex flex-col gap-1 w-full">
@@ -807,6 +1028,43 @@ export default function CalendarMonthView({
                             +{dayEvents.length - 2} más
                           </span>
                         )}
+
+                        {dayEvents.length < 2 &&
+                          dayAbsences.slice(0, 2 - dayEvents.length).map((ab) => {
+                            const subject = SUBJECT_MAP[ab.subjectId];
+                            return (
+                              <div
+                                key={ab.id}
+                                title={`${subject?.name || ab.subjectId} · ${formatHours(ab.hours)} · ${ab.justified ? 'Justificada' : 'Injustificada'}`}
+                                className="block text-[11px] leading-[1.25] truncate"
+                              >
+                                <span
+                                  className={`inline-block w-1.5 h-1.5 rounded-[1px] mr-1.5 align-middle ${
+                                    ab.justified ? 'bg-[var(--sig-ok)]' : 'bg-[var(--sig-warn)]'
+                                  }`}
+                                  aria-hidden="true"
+                                />
+                                <strong className="font-mono-tabular font-bold text-[var(--ink-primary)]">
+                                  {subject ? subject.code : 'FALTA'}
+                                </strong>{' '}
+                                <span
+                                  className={`font-mono-tabular font-semibold ${
+                                    ab.justified ? 'text-[var(--sig-ok)]' : 'text-[var(--sig-warn)]'
+                                  }`}
+                                >
+                                  {formatHours(ab.hours)}
+                                </span>{' '}
+                                <span className="text-[var(--ink-muted)]">
+                                  {ab.justified ? 'Justif.' : 'Falta'}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        {dayEvents.length < 2 && dayAbsences.length > 2 - dayEvents.length && (
+                          <span className="font-mono-tabular text-[11px] font-semibold text-[var(--sig-warn)]">
+                            +{dayAbsences.length - (2 - dayEvents.length)} faltas más
+                          </span>
+                        )}
                       </div>
                     </>
                   ) : null}
@@ -821,30 +1079,118 @@ export default function CalendarMonthView({
           aria-label="Agenda del día seleccionado"
           className="flex flex-col gap-5 lg:border-l lg:border-[var(--rule-medium)] lg:pl-6"
         >
-          <div className="pb-2.5 border-b border-[var(--ink-primary)] flex items-start justify-between gap-3">
+          <div className="pb-2.5 border-b border-[var(--ink-primary)] flex items-start justify-between gap-2">
             <div>
               <h3 className="text-base font-bold text-[var(--ink-primary)]">
                 {formatReadableDate(selectedDateStr)}
               </h3>
               <p className={`text-xs mt-0.5 font-mono-tabular ${selectedRel.cls}`}>
                 {selectedRel.label} ·{' '}
-                {selectedDayEvents.length === 0
-                  ? 'Sin eventos anotados'
-                  : `${selectedDayEvents.length} anotado${selectedDayEvents.length === 1 ? '' : 's'}`}
+                {selectedDayEvents.length === 0 && selectedDayAbsences.length === 0
+                  ? 'Sin eventos ni faltas'
+                  : [
+                      selectedDayEvents.length > 0
+                        ? `${selectedDayEvents.length} anotado${selectedDayEvents.length === 1 ? '' : 's'}`
+                        : null,
+                      selectedDayAbsences.length > 0
+                        ? `${formatHours(selectedDayAbsenceHours)} de falta`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setEditingEvent(null);
-                setIsModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-panel)] hover:bg-[var(--bg-elevated)] border border-[var(--rule-medium)] hover:border-[var(--rule-strong)] text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-100 cursor-pointer shrink-0"
-            >
-              <Plus size={13} /> Anotar
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {isSignedIn && onOpenAddAbsence && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAddAbsence(selectedDateStr)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] bg-[var(--sig-warn-bg)] hover:bg-[var(--bg-elevated)] border border-[rgba(135,82,14,0.35)] text-xs font-semibold text-[var(--sig-warn)] transition-colors duration-100 cursor-pointer"
+                >
+                  <Plus size={13} /> Falta
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingEvent(null);
+                  setIsModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-panel)] hover:bg-[var(--bg-elevated)] border border-[var(--rule-medium)] hover:border-[var(--rule-strong)] text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-100 cursor-pointer"
+              >
+                <Plus size={13} /> Anotar
+              </button>
+            </div>
           </div>
+
+          {!isAbsencesLoading && selectedDayAbsences.length > 0 && (
+            <div className="flex flex-col gap-2 pb-3 border-b border-[var(--rule-medium)]">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-[var(--ink-primary)]">
+                  Mis faltas este día
+                </span>
+                <span className="font-mono-tabular font-bold text-[var(--sig-warn)]">
+                  {formatHours(selectedDayAbsenceHours)}
+                </span>
+              </div>
+              <div className="divide-y divide-[var(--rule-hairline)] border-y border-[var(--rule-hairline)] bg-[var(--bg-panel)]">
+                {selectedDayAbsences.map((ab) => {
+                  const subject = SUBJECT_MAP[ab.subjectId];
+                  return (
+                    <div
+                      key={ab.id}
+                      className="px-3 py-2.5 flex items-start justify-between gap-2"
+                    >
+                      <div className="min-w-0 flex flex-col gap-0.5">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span
+                            className={`inline-flex items-center gap-1.5 font-bold ${
+                              ab.justified ? 'text-[var(--sig-ok)]' : 'text-[var(--sig-warn)]'
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-[1px] ${
+                                ab.justified ? 'bg-[var(--sig-ok)]' : 'bg-[var(--sig-warn)]'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            {ab.justified ? 'Justificada' : 'Injustificada'}
+                          </span>
+                          <span className="font-mono-tabular font-bold text-[var(--ink-primary)]">
+                            {subject ? subject.code : ab.subjectId}
+                          </span>
+                          <span className="font-mono-tabular font-bold text-[var(--ink-primary)]">
+                            · {formatHours(ab.hours)}
+                          </span>
+                        </div>
+                        {subject && (
+                          <span className="text-xs text-[var(--ink-secondary)] truncate">
+                            {subject.name}
+                          </span>
+                        )}
+                        {ab.notes && (
+                          <p className="text-xs text-[var(--ink-muted)] m-0 leading-snug">
+                            {ab.notes}
+                          </p>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteAbsence(ab)}
+                        className="p-1 text-[var(--ink-muted)] hover:text-[var(--sig-danger)] transition-colors cursor-pointer shrink-0"
+                        title="Eliminar falta"
+                        aria-label={`Eliminar falta de ${subject?.shortName || ab.subjectId}`}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {isLoading ? (
             <div className="flex flex-col gap-3" aria-busy="true">
@@ -974,7 +1320,7 @@ export default function CalendarMonthView({
                 );
               })}
             </div>
-          ) : !isFiltered ? (
+          ) : !isFiltered && selectedDayAbsences.length === 0 ? (
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--rule-hairline)] text-xs">
               <span className="text-[var(--ink-muted)]">
                 Fecha libre sin exámenes ni entregas.
@@ -992,7 +1338,7 @@ export default function CalendarMonthView({
             </div>
           ) : null}
 
-          {selectedDayEvents.length === 0 && isFiltered ? (
+          {selectedDayEvents.length === 0 && selectedDayAbsences.length === 0 && isFiltered ? (
             <>
               {directListBlock}
               {monthSummaryBlock}

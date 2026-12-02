@@ -15,6 +15,7 @@ interface AddAbsenceModalProps {
   onClose: () => void;
   onAbsenceAdded?: () => void;
   defaultSubjectId?: SubjectId;
+  defaultDate?: string;
 }
 
 export default function AddAbsenceModal({
@@ -22,6 +23,7 @@ export default function AddAbsenceModal({
   onClose,
   onAbsenceAdded,
   defaultSubjectId,
+  defaultDate,
 }: AddAbsenceModalProps) {
   const { isSignedIn, isLoaded } = useAuth();
   const [mounted, setMounted] = useState(false);
@@ -41,17 +43,19 @@ export default function AddAbsenceModal({
   const [subjectId, setSubjectId] = useState<SubjectId>(
     defaultSubjectId || 'sub-multimedia'
   );
-  const [date, setDate] = useState<string>(getTodayStr());
+  const [date, setDate] = useState<string>(defaultDate || getTodayStr());
   const [hours, setHours] = useState<number>(1);
   const [justified, setJustified] = useState<boolean>(false);
   const [notes, setNotes] = useState<string>('');
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
-    if (isOpen && defaultSubjectId) {
+    if (!isOpen) return;
+    if (defaultSubjectId) {
       setSubjectId(defaultSubjectId);
     }
-  }, [isOpen, defaultSubjectId]);
+    setDate(defaultDate || getTodayStr());
+  }, [isOpen, defaultSubjectId, defaultDate]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

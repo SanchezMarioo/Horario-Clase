@@ -1,15 +1,16 @@
 import 'server-only';
 import { auth } from '@clerk/nextjs/server';
 import { getAdminRole, getReadOnlyVerifiedEmail } from '@/lib/adminAuth';
-import { calculateAbsenceStats } from '@/lib/absencesStore';
+import { calculateAbsenceStats, readUserAbsences } from '@/lib/absencesStore';
 import { EMPTY_STATS_MAP, statsListToMap } from '@/lib/absenceStats';
 import { fetchPublicEvents } from '@/lib/calendarStore';
-import { ModuleAbsenceStats } from '@/types/absence';
+import { AbsenceRecord, ModuleAbsenceStats } from '@/types/absence';
 import { AcademicEvent } from '@/types/calendar';
 import { SubjectId } from '@/types/schedule';
 
 export interface PersonalHomeState {
   statsMap: Record<SubjectId, ModuleAbsenceStats>;
+  absences: AbsenceRecord[];
   isAdmin: boolean;
   userId: string | null;
 }
@@ -25,6 +26,7 @@ export async function loadPublicHomeData(): Promise<HomeDashboardData> {
   const allEvents = await fetchPublicEvents();
   return {
     statsMap: EMPTY_STATS_MAP,
+    absences: [],
     allEvents,
     isAdmin: false,
     userId: null,
@@ -40,6 +42,7 @@ export async function loadPersonalHomeState(): Promise<PersonalHomeState> {
   if (!userId) {
     return {
       statsMap: EMPTY_STATS_MAP,
+      absences: [],
       isAdmin: false,
       userId: null,
     };
@@ -50,13 +53,15 @@ export async function loadPersonalHomeState(): Promise<PersonalHomeState> {
     sessionClaims as Record<string, unknown> | undefined
   );
 
-  const [statsList, role] = await Promise.all([
+  const [statsList, absences, role] = await Promise.all([
     calculateAbsenceStats(userId, userEmail),
+    readUserAbsences(userId, userEmail),
     userEmail ? getAdminRole(userEmail) : Promise.resolve({ isAdmin: false, isSuper: false }),
   ]);
 
   return {
     statsMap: statsListToMap(statsList),
+    absences,
     isAdmin: role.isAdmin,
     userId,
   };
