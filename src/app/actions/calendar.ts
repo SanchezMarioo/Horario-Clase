@@ -1,5 +1,6 @@
 'use server';
 
+import { auth } from '@clerk/nextjs/server';
 import { z } from 'zod';
 import { revalidatePath, updateTag } from 'next/cache';
 import { CACHE_TAGS } from '@/lib/cacheTags';
@@ -11,6 +12,7 @@ import {
 import { prisma } from '@/lib/prisma';
 import { AcademicEvent } from '@/types/calendar';
 import { verifyAdminAuth } from '@/lib/adminAuth';
+import { checkCallerRateLimit } from '@/lib/rateLimit';
 import {
   fetchPublicEvents,
   mapPublicEvent,
@@ -79,7 +81,11 @@ function revalidateCalendar(): void {
  * Obtener todos los eventos académicos (solo lectura pública cacheados, sin PII).
  */
 export async function getEventsAction(): Promise<CalendarActionResponse<AcademicEvent[]>> {
-  return runAction(() => fetchPublicEvents(), 'Error al consultar el calendario');
+  return runAction(async () => {
+    const { userId } = await auth();
+    await checkCallerRateLimit('calendar:get', userId ?? null, 60, 60_000);
+    return fetchPublicEvents();
+  }, 'Error al consultar el calendario');
 }
 
 /**

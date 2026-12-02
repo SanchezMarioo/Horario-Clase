@@ -7,6 +7,7 @@ import { prisma } from '@/lib/prisma';
 import { CACHE_TAGS } from '@/lib/cacheTags';
 import { PublicActionError } from '@/lib/actionErrors';
 import { checkRateLimit } from '@/lib/rateLimit';
+import { sanitizeSingleLineText } from '@/lib/validation';
 
 export interface ActionRateLimit {
   key: string;
@@ -35,23 +36,6 @@ export function isEnvSuperAdminEmail(normalizedEmail: string): boolean {
   return list.includes(normalizedEmail);
 }
 
-const READ_ONLY_EMAIL_TTL_MS = 120_000;
-const MAX_READ_ONLY_EMAIL_CACHE = 500;
-const readOnlyEmailCache = new Map<string, { email: string; expiresAt: number }>();
-
-function syncReadOnlyEmailCache(userId: string | undefined, email: string | null): void {
-  if (!userId) return;
-  if (!email) {
-    readOnlyEmailCache.delete(userId);
-    return;
-  }
-  if (readOnlyEmailCache.size >= MAX_READ_ONLY_EMAIL_CACHE && !readOnlyEmailCache.has(userId)) {
-    const oldestKey = readOnlyEmailCache.keys().next().value;
-    if (oldestKey) readOnlyEmailCache.delete(oldestKey);
-  }
-  readOnlyEmailCache.set(userId, { email, expiresAt: Date.now() + READ_ONLY_EMAIL_TTL_MS });
-}
-
 /**
  * Memoizado por petición para evitar llamadas repetidas a la API de Clerk dentro del mismo request.
  */
@@ -65,14 +49,12 @@ export const getCachedCurrentUser = cache(async () => {
  */
 export const getRequestVerifiedEmail = cache(async (): Promise<string | null> => {
   const user = await getCachedCurrentUser();
-  const email = getVerifiedPrimaryEmail(user);
-  syncReadOnlyEmailCache(user?.id, email);
-  return email;
+  return getVerifiedPrimaryEmail(user);
 });
 
 /**
- * Lectura rápida del correo verificado exclusivamente para vistas personales no privilegiadas (`/`, `getMyStatsAction`).
- * Evita llamar a la API REST de Clerk en cada carga una vez resuelto en la instancia o si viene en `sessionClaims`.
+ * Lectura del correo verificado exclusivamente para vistas personales no privilegiadas (`/`, `getMyStatsAction`).
+ * Usa únicamente `sessionClaims` cuando ya están verificadas o `currentUser()` memoizado en la petición actual.
  */
 export const getReadOnlyVerifiedEmail = cache(
   async (
@@ -90,26 +72,24 @@ export const getReadOnlyVerifiedEmail = cache(
       return sessionClaims.email.trim().toLowerCase();
     }
 
-    const cached = readOnlyEmailCache.get(userId);
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.email;
-    }
-
     const user = await getCachedCurrentUser();
-    const email = getVerifiedPrimaryEmail(user);
-    if (user?.id === userId) {
-      syncReadOnlyEmailCache(userId, email);
+    if (user?.id !== userId) {
+      return null;
     }
-    return email;
+    return getVerifiedPrimaryEmail(user);
   }
 );
 
-function resolveUserDisplayName(user: User | null | undefined, fallback: string): string {
-  return (
+export function resolveUserDisplayName(
+  user: User | null | undefined,
+  fallback: string
+): string {
+  const rawName =
     user?.fullName?.trim() ||
-    (user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : null) ||
-    fallback
-  );
+    (user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : '') ||
+    '';
+  const sanitized = sanitizeSingleLineText(rawName, 100);
+  return sanitized || sanitizeSingleLineText(fallback, 100) || 'Usuario';
 }
 
 /**
@@ -214,7 +194,6 @@ export async function verifyAdminAuth(rateLimit?: ActionRateLimit): Promise<{
 
   const user = await getCachedCurrentUser();
   const userEmail = getVerifiedPrimaryEmail(user);
-  syncReadOnlyEmailCache(user?.id, userEmail);
   if (!userEmail) {
     throw new PublicActionError(
       'Acceso denegado: Tu cuenta no tiene un correo electrónico verificado.'
@@ -271,7 +250,6 @@ export async function getCurrentUserAuth(rateLimit?: ActionRateLimit): Promise<{
 
   const user = await getCachedCurrentUser();
   const verifiedEmail = getVerifiedPrimaryEmail(user);
-  syncReadOnlyEmailCache(user?.id, verifiedEmail);
   const userEmail = verifiedEmail || '';
   const userName = resolveUserDisplayName(user, 'Estudiante');
 

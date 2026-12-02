@@ -2,7 +2,7 @@
 
 import { auth } from '@clerk/nextjs/server';
 import { runAction } from '@/lib/actionErrors';
-import { checkRateLimit } from '@/lib/rateLimit';
+import { checkCallerRateLimit } from '@/lib/rateLimit';
 import {
   HomeDashboardData,
   PersonalHomeState,
@@ -20,9 +20,7 @@ export async function getMyHomeStateAction(): Promise<{
 }> {
   return runAction(async () => {
     const { userId } = await auth();
-    if (userId) {
-      checkRateLimit(`home:state:${userId}`, 60, 60_000);
-    }
+    await checkCallerRateLimit('home:state', userId ?? null, 60, 60_000);
 
     return loadPersonalHomeState();
   }, 'Error al cargar tus estadísticas');
@@ -38,9 +36,7 @@ export async function getHomeDashboardAction(): Promise<{
 }> {
   return runAction(async () => {
     const { userId } = await auth();
-    if (userId) {
-      checkRateLimit(`home:refresh:${userId}`, 60, 60_000);
-    }
+    await checkCallerRateLimit('home:refresh', userId ?? null, 60, 60_000);
 
     return loadHomeDashboardData();
   }, 'Error al actualizar los datos');

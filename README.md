@@ -10,15 +10,15 @@ Aplicación web desarrollada en **Next.js (App Router)** con **TypeScript**, **T
 - 🎨 **Tailwind CSS v4**: Diseño *dark glassmorphic*, degradados ambientales y responsive.
 - 🗄️ **Base de Datos Compartida (Prisma ORM)**:
   - Base de datos centralizada para que **todas las tareas y exámenes que publique un alumno o admin sean visibles en tiempo real para todos los compañeros**.
-  - Compatible de fábrica con **Supabase**, **Neon**, **PostgreSQL** o SQLite mediante la variable estándar `DATABASE_URL`.
+  - Configurada para **PostgreSQL** (**Supabase**, **Neon** u otro Postgres) mediante `DATABASE_URL` y `DIRECT_URL`.
 - 🗓️ **Calendario Académico y Agenda**:
   - Vista mensual interactiva de días con insignias coloreadas por asignatura.
   - Widget de próximos exámenes y entregas con cuentas atrás luminosas (*"Hoy"*, *"Mañana"*, *"En 3 días"*).
-  - Cualquier alumno autenticado con Clerk puede publicar tareas y entregas para el grupo.
-  - Los administradores/delegados pueden crear exámenes oficiales destacados y moderar eventos.
+  - Los alumnos autenticados con Clerk pueden consultar y gestionar sus faltas personales.
+  - Los administradores/delegados pueden crear y moderar eventos oficiales del calendario y faltas del grupo.
 - 🔒 **Autenticación y Seguridad con Clerk**:
-  - Rutas de administración (`/admin(.*)`) protegidas mediante Middleware en el edge.
-  - Autorización en servidor (`auth()`) con lista blanca opcional de administradores (`ADMIN_EMAILS`).
+  - Rutas de administración (`/admin(.*)`) protegidas mediante Proxy (`src/proxy.ts`).
+  - Autorización estricta en servidor (`auth()`, correo verificado y roles en base de datos) con lista blanca opcional de superadministradores de entorno (`ADMIN_EMAILS`, fail-closed si está vacía).
   - Validación y sanitización estricta de formularios mediante **Zod** contra manipulaciones o XSS.
 - 🛡️ **Panel de Administración (`/admin`)**:
   - Control y registro de faltas de asistencia por módulo (tope del 12%).
@@ -38,17 +38,17 @@ CLERK_SECRET_KEY=sk_test_...
 
 NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
 NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
-NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL=/admin
-NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL=/admin
+NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=/admin
+NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL=/admin
 
-# (Opcional) Lista blanca de emails para acceso al panel de administración
+# Lista blanca de emails de superadministradores de entorno (fail-closed si está vacío: solo acceden admins en BD)
 ADMIN_EMAILS=tu_email@ejemplo.com
 
-# Base de datos compartida (Prisma)
-# En local:
-DATABASE_URL="file:./dev.db"
-# En la nube (Supabase / Neon para compartir entre todos los alumnos):
-# DATABASE_URL="postgresql://usuario:password@host:5432/horario_dm2a"
+# Base de datos compartida PostgreSQL (Prisma ORM / Supabase / Neon)
+# Modo Pooler (por ejemplo PgBouncer puerto 6543 en Supabase) para la app:
+DATABASE_URL="postgresql://usuario:password@host:6543/postgres?pgbouncer=true"
+# Conexión directa (puerto 5432) para migraciones y prisma db push:
+DIRECT_URL="postgresql://usuario:password@host:5432/postgres"
 ```
 
 ### 2. Sincronizar Base de Datos

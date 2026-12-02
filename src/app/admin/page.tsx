@@ -82,7 +82,8 @@ async function AdminDashboardLoader({
   const myRecords = initialRecords.filter(
     (r) =>
       r.createdBy === userId ||
-      Boolean(userEmail && r.createdByEmail?.trim().toLowerCase() === userEmail)
+      (!r.createdBy &&
+        Boolean(userEmail && r.createdByEmail?.trim().toLowerCase() === userEmail))
   );
   const initialStats = calculateModuleStatsFromRecords(myRecords);
 

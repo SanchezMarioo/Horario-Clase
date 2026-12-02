@@ -16,20 +16,26 @@ function getClerkFapiOrigin() {
 }
 
 const clerkFapiOrigin = getClerkFapiOrigin();
-const clerkHosts = [
-  clerkFapiOrigin,
-  'https://*.clerk.accounts.dev',
-  'https://*.clerk.com',
-]
-  .filter(Boolean)
-  .join(' ');
+const clerkHosts = (
+  clerkFapiOrigin ? [clerkFapiOrigin] : ['https://*.clerk.accounts.dev']
+).join(' ');
 
-const contentSecurityPolicy = [
+// '/' usa ISR (revalidate = 300), por lo que se omiten nonces dinámicos por petición en
+// script-src y style-src para preservar el cacheado estático en CDN.
+const scriptSrc = [
+  "'self'",
+  "'unsafe-inline'",
+  ...(isProd ? [] : ["'unsafe-eval'"]),
+  clerkHosts,
+  'https://challenges.cloudflare.com',
+].join(' ');
+
+const cspDirectives = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' 'unsafe-eval' ${clerkHosts} https://challenges.cloudflare.com`,
+  `script-src ${scriptSrc}`,
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: ${clerkHosts} https://img.clerk.com https://lh3.googleusercontent.com`,
-  "font-src 'self' data:",
+  "font-src 'self'",
   `connect-src 'self' ${clerkHosts} https://clerk-telemetry.com`,
   `frame-src 'self' ${clerkHosts} https://challenges.cloudflare.com`,
   "worker-src 'self' blob:",
@@ -37,7 +43,13 @@ const contentSecurityPolicy = [
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
-].join('; ');
+];
+
+if (isProd) {
+  cspDirectives.push('upgrade-insecure-requests');
+}
+
+const contentSecurityPolicy = cspDirectives.join('; ');
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {

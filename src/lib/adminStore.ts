@@ -2,6 +2,7 @@ import 'server-only';
 import { unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { CACHE_TAGS } from '@/lib/cacheTags';
+import { verifySuperAdminAuth } from '@/lib/adminAuth';
 
 export type AdminItem = {
   id: string;
@@ -30,7 +31,7 @@ export type MyAdminRequestStatus = {
   updatedAt: string;
 };
 
-export const fetchAdminsList = unstable_cache(
+const fetchAdminsListCached = unstable_cache(
   async (): Promise<AdminItem[]> => {
     const dbAdmins = await prisma.appAdmin.findMany({
       orderBy: { createdAt: 'desc' },
@@ -85,7 +86,12 @@ export const fetchAdminsList = unstable_cache(
   }
 );
 
-export const fetchPendingAdminRequestsList = unstable_cache(
+export async function fetchAdminsList(): Promise<AdminItem[]> {
+  await verifySuperAdminAuth();
+  return fetchAdminsListCached();
+}
+
+const fetchPendingAdminRequestsListCached = unstable_cache(
   async (): Promise<AdminRequestItem[]> => {
     const requests = await prisma.adminRequest.findMany({
       where: { status: 'pending' },
@@ -118,3 +124,8 @@ export const fetchPendingAdminRequestsList = unstable_cache(
     tags: [CACHE_TAGS.adminRequests],
   }
 );
+
+export async function fetchPendingAdminRequestsList(): Promise<AdminRequestItem[]> {
+  await verifySuperAdminAuth();
+  return fetchPendingAdminRequestsListCached();
+}

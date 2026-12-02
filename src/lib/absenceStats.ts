@@ -167,37 +167,50 @@ export function computeStudentSummariesFromGroups(
     const hours = g._sum.hours ?? 0;
     const cleanName = g.userName?.trim() || '';
 
-    const byEmailKey = normalizedEmail ? emailToKey.get(normalizedEmail) : undefined;
-    const byUserIdKey = safeUserId ? userIdToKey.get(safeUserId) : undefined;
-    let canonicalKey = byUserIdKey || byEmailKey;
+    let canonicalKey: string | undefined;
 
-    if (byUserIdKey && byEmailKey && byUserIdKey !== byEmailKey) {
-      const targetEntry = studentMap.get(byUserIdKey);
-      const sourceEntry = studentMap.get(byEmailKey);
-      if (targetEntry && sourceEntry) {
-        targetEntry.totalRaw += sourceEntry.totalRaw;
-        targetEntry.justifiedRaw += sourceEntry.justifiedRaw;
-        targetEntry.totalRecords += sourceEntry.totalRecords;
-        targetEntry.moduleGroups.push(...sourceEntry.moduleGroups);
-        if (!targetEntry.userEmail && sourceEntry.userEmail) {
-          targetEntry.userEmail = sourceEntry.userEmail;
-        }
-        if (targetEntry.userName === 'Estudiante' && sourceEntry.userName !== 'Estudiante') {
-          targetEntry.userName = sourceEntry.userName;
-        }
-        studentMap.delete(byEmailKey);
-        if (sourceEntry.clerkUserId) {
-          userIdToKey.set(sourceEntry.clerkUserId, byUserIdKey);
-        }
-        if (sourceEntry.userEmail) {
-          emailToKey.set(sourceEntry.userEmail, byUserIdKey);
-        }
+    if (safeUserId) {
+      const byUserIdKey = userIdToKey.get(safeUserId);
+      const byEmailKey = normalizedEmail ? emailToKey.get(normalizedEmail) : undefined;
+      const emailEntry = byEmailKey ? studentMap.get(byEmailKey) : undefined;
+
+      if (byUserIdKey) {
         canonicalKey = byUserIdKey;
+        // Solo consolidamos una entrada previa solo-por-email (sin clerkUserId asignado)
+        if (
+          byEmailKey &&
+          byEmailKey !== byUserIdKey &&
+          emailEntry &&
+          !emailEntry.clerkUserId
+        ) {
+          const targetEntry = studentMap.get(byUserIdKey);
+          if (targetEntry) {
+            targetEntry.totalRaw += emailEntry.totalRaw;
+            targetEntry.justifiedRaw += emailEntry.justifiedRaw;
+            targetEntry.totalRecords += emailEntry.totalRecords;
+            targetEntry.moduleGroups.push(...emailEntry.moduleGroups);
+            if (!targetEntry.userEmail && emailEntry.userEmail) {
+              targetEntry.userEmail = emailEntry.userEmail;
+            }
+            if (targetEntry.userName === 'Estudiante' && emailEntry.userName !== 'Estudiante') {
+              targetEntry.userName = emailEntry.userName;
+            }
+            studentMap.delete(byEmailKey);
+            if (emailEntry.userEmail) {
+              emailToKey.set(emailEntry.userEmail, byUserIdKey);
+            }
+          }
+        }
+      } else if (byEmailKey && emailEntry && !emailEntry.clerkUserId) {
+        // Solo vinculamos un userId a una entrada solo-por-email (sin clerkUserId previo)
+        canonicalKey = byEmailKey;
+      } else {
+        canonicalKey = safeUserId;
       }
-    }
-
-    if (!canonicalKey) {
-      canonicalKey = safeUserId || normalizedEmail || 'anonimo';
+    } else if (normalizedEmail) {
+      canonicalKey = emailToKey.get(normalizedEmail) || normalizedEmail;
+    } else {
+      canonicalKey = 'anonimo';
     }
 
     let entry = studentMap.get(canonicalKey);
@@ -219,7 +232,9 @@ export function computeStudentSummariesFromGroups(
     }
 
     if (safeUserId) userIdToKey.set(safeUserId, canonicalKey);
-    if (normalizedEmail) emailToKey.set(normalizedEmail, canonicalKey);
+    if (normalizedEmail && !emailToKey.has(normalizedEmail)) {
+      emailToKey.set(normalizedEmail, canonicalKey);
+    }
 
     entry.totalRaw += hours;
     if (g.justified) entry.justifiedRaw += hours;

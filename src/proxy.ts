@@ -13,8 +13,6 @@ export function proxy(request: NextRequest, event: NextFetchEvent) {
   return handler(request, event);
 }
 
-export default handler;
-
 export const config = {
   matcher: [
     // Omitir archivos estáticos y rutas internas de Next.js

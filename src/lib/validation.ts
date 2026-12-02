@@ -29,10 +29,24 @@ export const cuidOrIdSchema = z
   .string()
   .trim()
   .min(1, 'Identificador obligatorio')
-  .max(128, 'Identificador demasiado largo');
+  .max(128, 'Identificador demasiado largo')
+  .regex(/^[a-z0-9_-]{1,128}$/i, 'Identificador inválido');
 
 export function sanitizePlainText(val: string): string {
-  return val.replace(/[<>]/g, '').trim();
+  return val
+    .replace(/[<>]/g, '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .trim();
+}
+
+export function sanitizeSingleLineText(val: string, max = 100): string {
+  return val
+    .replace(/[<>]/g, '')
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max)
+    .trim();
 }
 
 /**

@@ -45,8 +45,9 @@ export default function AbsenceHistoryTable({
       selectedStudent === 'all' ||
       studentKey === selectedStudent ||
       r.createdBy === selectedStudent ||
-      recordEmail === normalizedSelected ||
-      Boolean(normalizedTargetEmail && recordEmail === normalizedTargetEmail);
+      (!r.createdBy &&
+        (recordEmail === normalizedSelected ||
+          Boolean(normalizedTargetEmail && recordEmail === normalizedTargetEmail)));
     return matchesSubject && matchesStudent;
   });
 

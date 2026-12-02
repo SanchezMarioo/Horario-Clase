@@ -1,6 +1,7 @@
 'use server';
 
 import { auth } from '@clerk/nextjs/server';
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { revalidatePath, updateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
@@ -19,6 +20,7 @@ import {
   getFreshAdminRole,
   getVerifiedPrimaryEmail,
   isEnvSuperAdminEmail,
+  resolveUserDisplayName,
   verifySuperAdminAuth,
 } from '@/lib/adminAuth';
 import { cuidOrIdSchema, optionalPlainTextSchema } from '@/lib/validation';
@@ -101,7 +103,6 @@ export async function addAdminAction(
 
     updateTag(CACHE_TAGS.admins);
     revalidatePath('/admin');
-    revalidatePath('/');
 
     return {
       success: true,
@@ -134,14 +135,15 @@ export async function removeAdminAction(
       key: 'admins:remove',
       max: 20,
     });
-    const safeId = cuidOrIdSchema.parse(id);
 
-    if (safeId.startsWith('env-')) {
+    if (typeof id === 'string' && id.trim().startsWith('env-')) {
       return {
         success: false,
         error: 'No se puede eliminar un superadministrador configurado en el entorno.',
       };
     }
+
+    const safeId = cuidOrIdSchema.parse(id);
 
     const revokedEmail = await prisma.$transaction(async (tx) => {
       const target = await tx.appAdmin.findUnique({
@@ -170,7 +172,6 @@ export async function removeAdminAction(
 
     updateTag(CACHE_TAGS.admins);
     revalidatePath('/admin');
-    revalidatePath('/');
 
     return {
       success: true,
@@ -211,64 +212,103 @@ export async function requestAdminAccessAction(
       };
     }
 
-    const userName =
-      user?.fullName?.trim() ||
-      (user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : null) ||
-      'Estudiante';
+    const userName = resolveUserDisplayName(user, 'Estudiante');
 
     const { isAdmin } = await getFreshAdminRole(userEmail);
     if (isAdmin) {
       return { success: false, error: 'Ya tienes permisos de administrador activos.' };
     }
 
-    const saved = await prisma.$transaction(async (tx) => {
-      const existingAdmin = await tx.appAdmin.findFirst({
-        where: { email: { equals: userEmail, mode: 'insensitive' } },
-        select: { id: true },
-      });
-      if (existingAdmin || isEnvSuperAdminEmail(userEmail)) {
-        throw new PublicActionError('Ya tienes permisos de administrador activos.');
-      }
-
-      const existing = await tx.adminRequest.findFirst({
-        where: {
-          OR: [
-            { userId },
-            { userEmail: { equals: userEmail, mode: 'insensitive' } },
-          ],
-        },
-        select: { id: true, status: true, updatedAt: true },
-      });
-
-      if (existing) {
-        if (existing.status === 'pending') {
-          throw new PublicActionError('Ya tienes una solicitud pendiente de revisión.');
+    let saved;
+    try {
+      saved = await prisma.$transaction(async (tx) => {
+        const existingAdmin = await tx.appAdmin.findFirst({
+          where: { email: { equals: userEmail, mode: 'insensitive' } },
+          select: { id: true },
+        });
+        if (existingAdmin || isEnvSuperAdminEmail(userEmail)) {
+          throw new PublicActionError('Ya tienes permisos de administrador activos.');
         }
-        if (existing.status === 'approved') {
-          throw new PublicActionError('Tu solicitud ya fue aprobada anteriormente.');
-        }
-        if (existing.status === 'rejected') {
-          const elapsedMs = Date.now() - existing.updatedAt.getTime();
-          if (elapsedMs < REJECTED_COOLDOWN_MS) {
-            const remainingHours = Math.max(
-              1,
-              Math.ceil((REJECTED_COOLDOWN_MS - elapsedMs) / (60 * 60 * 1000))
-            );
-            throw new PublicActionError(
-              `Tu solicitud anterior fue rechazada. Podrás volver a intentarlo en ${remainingHours}h.`
-            );
+
+        const matches = await tx.adminRequest.findMany({
+          where: {
+            OR: [
+              { userId },
+              { userEmail: { equals: userEmail, mode: 'insensitive' } },
+            ],
+          },
+          orderBy: { updatedAt: 'desc' },
+          take: 5,
+          select: {
+            id: true,
+            userId: true,
+            userEmail: true,
+            status: true,
+            updatedAt: true,
+          },
+        });
+
+        const now = Date.now();
+        for (const row of matches) {
+          if (row.status === 'pending') {
+            throw new PublicActionError('Ya tienes una solicitud pendiente de revisión.');
+          }
+          if (row.status === 'approved') {
+            throw new PublicActionError('Tu solicitud ya fue aprobada anteriormente.');
+          }
+          if (row.status === 'rejected') {
+            const elapsedMs = now - row.updatedAt.getTime();
+            if (elapsedMs < REJECTED_COOLDOWN_MS) {
+              const remainingHours = Math.max(
+                1,
+                Math.ceil((REJECTED_COOLDOWN_MS - elapsedMs) / (60 * 60 * 1000))
+              );
+              throw new PublicActionError(
+                `Tu solicitud anterior fue rechazada. Podrás volver a intentarlo en ${remainingHours}h.`
+              );
+            }
           }
         }
 
-        return tx.adminRequest.update({
-          where: { id: existing.id },
+        if (matches.length > 0) {
+          const byUserId = matches.find((row) => row.userId === userId);
+          const targetRow = byUserId ?? matches[0];
+          const staleOtherIds = matches
+            .filter((row) => row.id !== targetRow.id)
+            .map((row) => row.id);
+
+          if (staleOtherIds.length > 0) {
+            await tx.adminRequest.deleteMany({
+              where: { id: { in: staleOtherIds } },
+            });
+          }
+
+          return tx.adminRequest.update({
+            where: { id: targetRow.id },
+            data: {
+              userId,
+              userEmail,
+              userName,
+              reason: validatedReason,
+              status: 'pending',
+              reviewedBy: null,
+            },
+            select: {
+              status: true,
+              reason: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          });
+        }
+
+        return tx.adminRequest.create({
           data: {
             userId,
             userEmail,
             userName,
             reason: validatedReason,
             status: 'pending',
-            reviewedBy: null,
           },
           select: {
             status: true,
@@ -277,24 +317,13 @@ export async function requestAdminAccessAction(
             updatedAt: true,
           },
         });
-      }
-
-      return tx.adminRequest.create({
-        data: {
-          userId,
-          userEmail,
-          userName,
-          reason: validatedReason,
-          status: 'pending',
-        },
-        select: {
-          status: true,
-          reason: true,
-          createdAt: true,
-          updatedAt: true,
-        },
       });
-    });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new PublicActionError('Ya existe una solicitud activa para tu cuenta o correo.');
+      }
+      throw error;
+    }
 
     updateTag(CACHE_TAGS.adminRequests);
     revalidatePath('/admin');
@@ -437,7 +466,6 @@ export async function approveAdminRequestAction(
     updateTag(CACHE_TAGS.admins);
     updateTag(CACHE_TAGS.adminRequests);
     revalidatePath('/admin');
-    revalidatePath('/');
 
     return {
       success: true,

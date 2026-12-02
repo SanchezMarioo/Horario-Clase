@@ -142,9 +142,10 @@ export default function AdminDashboard({
       const existing =
         map.get(key) ||
         (normalizedEmail
-          ? Array.from(map.values()).find(
-              (item) => item.userEmail.trim().toLowerCase() === normalizedEmail
-            )
+          ? Array.from(map.values()).find((item) => {
+              if (item.userEmail.trim().toLowerCase() !== normalizedEmail) return false;
+              return !r.createdBy || !item.userId;
+            })
           : undefined);
       if (!existing) {
         if (r.createdBy || normalizedEmail) {
@@ -349,10 +350,11 @@ export default function AdminDashboard({
     (s) =>
       s.userId === selectedStudentKey ||
       s.clerkUserId === selectedStudentKey ||
-      s.userEmail.trim().toLowerCase() === normalizedSelectedKey ||
+      (!s.clerkUserId && s.userEmail.trim().toLowerCase() === normalizedSelectedKey) ||
       Boolean(
         adminUserId &&
           selectedStudentKey === adminUserId &&
+          !s.clerkUserId &&
           normalizedAdminEmail &&
           s.userEmail.trim().toLowerCase() === normalizedAdminEmail
       )
@@ -367,8 +369,15 @@ export default function AdminDashboard({
     : records.filter(
         (r) =>
           r.createdBy === selectedStudentKey ||
-          r.createdByEmail?.trim().toLowerCase() === normalizedSelectedKey ||
-          Boolean(selectedEmailLower && r.createdByEmail?.trim().toLowerCase() === selectedEmailLower)
+          (selectedStudentSummary?.clerkUserId
+            ? r.createdBy === selectedStudentSummary.clerkUserId
+            : false) ||
+          (!r.createdBy &&
+            (r.createdByEmail?.trim().toLowerCase() === normalizedSelectedKey ||
+              Boolean(
+                selectedEmailLower &&
+                  r.createdByEmail?.trim().toLowerCase() === selectedEmailLower
+              )))
       );
 
   const activeStats = isAllStudents
@@ -438,7 +447,11 @@ export default function AdminDashboard({
                   .filter(
                     (s) =>
                       s.userId !== adminUserId &&
-                      !(userEmail && s.userEmail.trim().toLowerCase() === userEmail.trim().toLowerCase())
+                      !(
+                        !s.userId &&
+                        userEmail &&
+                        s.userEmail.trim().toLowerCase() === userEmail.trim().toLowerCase()
+                      )
                   )
                   .map((s) => {
                     const sum = summaries.find((sm) => sm.userId === s.key);
