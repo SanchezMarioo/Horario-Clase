@@ -1,7 +1,6 @@
 'use server';
 
-import { auth } from '@clerk/nextjs/server';
-import { Prisma } from '@prisma/client';
+import { auth, clerkClient } from '@clerk/nextjs/server';
 import { z } from 'zod';
 import { revalidatePath, updateTag } from 'next/cache';
 import { CACHE_TAGS, getUserAbsenceCacheTags } from '@/lib/cacheTags';
@@ -12,11 +11,14 @@ import {
 } from '@/lib/actionErrors';
 import { checkRateLimit } from '@/lib/rateLimit';
 import {
+  buildAbsenceUserWhere,
   createAbsence,
+  createAbsencesBatch,
   readUserAbsences,
   calculateAbsenceStats,
   getStudentSummaries,
 } from '@/lib/absencesStore';
+import { getScheduleBreakdownForDate } from '@/data/scheduleData';
 import {
   calculateModuleStatsFromRecords,
   EMPTY_STATS_LIST,
@@ -27,12 +29,15 @@ import { prisma } from '@/lib/prisma';
 import {
   getCurrentUserAuth,
   getReadOnlyVerifiedEmail,
+  getVerifiedPrimaryEmail,
+  resolveUserDisplayName,
   verifyAdminAuth,
 } from '@/lib/adminAuth';
 import {
   calendarDateSchema,
   cuidOrIdSchema,
   optionalPlainTextSchema,
+  sanitizeSingleLineText,
 } from '@/lib/validation';
 import {
   AbsenceRecord,
@@ -70,6 +75,12 @@ const createAbsenceSchema = z.object({
   notes: optionalPlainTextSchema(200, 'El motivo'),
 });
 
+const createFullDayAbsenceSchema = z.object({
+  date: calendarDateSchema,
+  justified: z.boolean(),
+  notes: optionalPlainTextSchema(200, 'El motivo'),
+});
+
 const targetUserSchema = z
   .object({
     userId: cuidOrIdSchema.optional(),
@@ -97,7 +108,19 @@ function revalidateAbsenceCaches(userId?: string | null, userEmail?: string | nu
   }
   updateTag(CACHE_TAGS.absencesAdmin);
   revalidatePath('/admin');
-  revalidatePath('/');
+}
+
+function isClerkNotFoundError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const maybeErr = error as {
+    status?: unknown;
+    errors?: Array<{ code?: unknown }>;
+  };
+  if (maybeErr.status === 404) return true;
+  return (
+    Array.isArray(maybeErr.errors) &&
+    maybeErr.errors.some((item) => item?.code === 'resource_not_found')
+  );
 }
 
 /**
@@ -126,9 +149,65 @@ export async function addAbsenceAction(
           'Acceso denegado: Solo los administradores pueden registrar faltas para otros alumnos.'
         );
       }
-      finalUserId = validatedTarget.userId ?? null;
-      finalUserName = validatedTarget.userName ?? null;
-      finalUserEmail = validatedTarget.userEmail ?? null;
+
+      const client = await clerkClient();
+      const requestedEmail = validatedTarget.userEmail?.trim().toLowerCase() || '';
+      const sanitizedTargetName = validatedTarget.userName
+        ? sanitizeSingleLineText(validatedTarget.userName, 100)
+        : '';
+
+      if (validatedTarget.userId) {
+        let target;
+        try {
+          target = await client.users.getUser(validatedTarget.userId);
+        } catch (error) {
+          if (isClerkNotFoundError(error)) {
+            throw new PublicActionError('El usuario destino no existe.');
+          }
+          throw error;
+        }
+
+        const verifiedEmails = new Set(
+          target.emailAddresses
+            .filter((e) => e.verification?.status === 'verified' && Boolean(e.emailAddress))
+            .map((e) => e.emailAddress.trim().toLowerCase())
+        );
+
+        if (requestedEmail && !verifiedEmails.has(requestedEmail)) {
+          throw new PublicActionError(
+            'El correo electrónico destino no coincide con un email verificado del alumno.'
+          );
+        }
+
+        finalUserId = target.id;
+        finalUserEmail = requestedEmail || getVerifiedPrimaryEmail(target) || null;
+        finalUserName =
+          sanitizedTargetName || resolveUserDisplayName(target, 'Estudiante');
+      } else if (requestedEmail) {
+        const { data: candidates } = await client.users.getUserList({
+          emailAddress: [requestedEmail],
+          limit: 2,
+        });
+
+        const matched = candidates.find((candidate) =>
+          candidate.emailAddresses.some(
+            (emailObj) =>
+              emailObj.emailAddress.trim().toLowerCase() === requestedEmail &&
+              emailObj.verification?.status === 'verified'
+          )
+        );
+
+        if (matched) {
+          finalUserId = matched.id;
+          finalUserEmail = requestedEmail;
+          finalUserName =
+            sanitizedTargetName || resolveUserDisplayName(matched, 'Estudiante');
+        } else {
+          finalUserId = null;
+          finalUserEmail = requestedEmail;
+          finalUserName = sanitizedTargetName || null;
+        }
+      }
     }
 
     const record = await createAbsence(
@@ -141,6 +220,46 @@ export async function addAbsenceAction(
     revalidateAbsenceCaches(finalUserId, finalUserEmail);
     return record;
   }, 'Error al registrar la falta');
+}
+
+/**
+ * Server action para registrar todas las faltas lectivas de un día entero.
+ */
+export async function addFullDayAbsencesAction(
+  formData: unknown
+): Promise<ActionResponse<AbsenceRecord[]>> {
+  return runAction(async () => {
+    const { userId, userName, userEmail } = await getCurrentUserAuth({
+      key: 'absences:add-full-day',
+      max: 20,
+    });
+    const validated = createFullDayAbsenceSchema.parse(formData);
+    const breakdown = getScheduleBreakdownForDate(validated.date);
+
+    if (breakdown.items.length === 0) {
+      throw new PublicActionError(
+        'No hay clases programadas en esa fecha (fin de semana).'
+      );
+    }
+
+    const inputs = breakdown.items.map((item) => ({
+      subjectId: item.subjectId,
+      date: validated.date,
+      hours: item.hours,
+      justified: validated.justified,
+      notes: validated.notes,
+    }));
+
+    const records = await createAbsencesBatch(
+      inputs,
+      userId,
+      userName,
+      userEmail || null
+    );
+
+    revalidateAbsenceCaches(userId, userEmail || null);
+    return records;
+  }, 'Error al registrar las faltas del día');
 }
 
 /**
@@ -166,17 +285,15 @@ export async function deleteAbsenceAction(id: string): Promise<ActionResponse<bo
       return true;
     }
 
-    const ownerConditions: Prisma.AbsenceWhereInput[] = [{ userId }];
-    if (userEmail) {
-      ownerConditions.push({
-        userEmail: { equals: userEmail, mode: 'insensitive' },
-      });
+    const ownerWhere = buildAbsenceUserWhere(userId, userEmail);
+    if (!ownerWhere) {
+      throw new PublicActionError('No se encontró la falta o no tienes permiso.');
     }
 
     const result = await prisma.absence.deleteMany({
       where: {
         id: safeId,
-        OR: ownerConditions,
+        ...ownerWhere,
       },
     });
 

@@ -6,8 +6,15 @@ import { useAuth } from '@clerk/nextjs';
 import { X, Plus, Loader2, Check } from 'lucide-react';
 import { toast } from 'sonner';
 import { SubjectId } from '@/types/schedule';
-import { SUBJECT_MODULES, SUBJECT_MAP } from '@/data/scheduleData';
-import { addAbsenceAction } from '@/app/actions/absences';
+import {
+  SUBJECT_MODULES,
+  SUBJECT_MAP,
+  getScheduleBreakdownForDate,
+} from '@/data/scheduleData';
+import {
+  addAbsenceAction,
+  addFullDayAbsencesAction,
+} from '@/app/actions/absences';
 import DatePicker from '@/components/ui/DatePicker';
 
 interface AddAbsenceModalProps {
@@ -40,6 +47,7 @@ export default function AddAbsenceModal({
     return `${y}-${m}-${d}`;
   };
 
+  const [mode, setMode] = useState<'single' | 'full-day'>('single');
   const [subjectId, setSubjectId] = useState<SubjectId>(
     defaultSubjectId || 'sub-multimedia'
   );
@@ -51,6 +59,7 @@ export default function AddAbsenceModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    setMode('single');
     if (defaultSubjectId) {
       setSubjectId(defaultSubjectId);
     }
@@ -68,12 +77,44 @@ export default function AddAbsenceModal({
   if (!isOpen || !mounted) return null;
 
   const currentMod = SUBJECT_MAP[subjectId];
+  const dayBreakdown = getScheduleBreakdownForDate(date);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
     startTransition(async () => {
       try {
+        if (mode === 'full-day') {
+          if (dayBreakdown.items.length === 0) {
+            toast.error('Sin clases este día', {
+              description: `${dayBreakdown.dayLabel} no tiene módulos lectivos en el horario.`,
+            });
+            return;
+          }
+
+          const res = await addFullDayAbsencesAction({
+            date,
+            justified,
+            notes: notes.trim() ? notes.trim() : undefined,
+          });
+
+          if (!res.success) {
+            toast.error('Error al registrar el día entero', {
+              description: res.error || 'Verifica los datos e inténtalo de nuevo.',
+            });
+            return;
+          }
+
+          toast.success('Día entero registrado', {
+            description: `Se han anotado ${dayBreakdown.totalHours}h (${dayBreakdown.items.length} módulos) el ${date}.`,
+          });
+
+          setNotes('');
+          if (onAbsenceAdded) onAbsenceAdded();
+          onClose();
+          return;
+        }
+
         const res = await addAbsenceAction({
           subjectId,
           date,
@@ -179,86 +220,169 @@ export default function AddAbsenceModal({
           <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
             <div className="p-5 overflow-y-auto space-y-4 flex-1">
               <div>
-                <label
-                  htmlFor="modal-absence-subject"
-                  className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1.5"
-                >
-                  Módulo / Asignatura
-                </label>
-                <select
-                  id="modal-absence-subject"
-                  value={subjectId}
-                  onChange={(e) => setSubjectId(e.target.value as SubjectId)}
-                  className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[2px] px-3 py-2 text-xs text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)]"
-                >
-                  {SUBJECT_MODULES.map((mod) => (
-                    <option key={mod.id} value={mod.id}>
-                      [{mod.code}] {mod.name} (Límite 12%: {mod.maxAbsenceHours})
-                    </option>
-                  ))}
-                </select>
-
-                {currentMod && (
-                  <div className="mt-2 px-3 py-2 border-y border-[var(--rule-hairline)] bg-[var(--bg-inset)] flex items-center justify-between font-mono-tabular text-xs text-[var(--ink-secondary)]">
-                    <span>
-                      Carga: <strong className="text-[var(--ink-primary)]">{currentMod.weeklyHours}</strong>
-                    </span>
-                    <span>
-                      Máx 12%: <strong className="text-[var(--sig-warn)]">{currentMod.maxAbsenceHours}</strong>
-                    </span>
-                  </div>
-                )}
+                <span className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1.5">
+                  Modo de registro
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMode('single')}
+                    className={`py-2 px-3 text-xs font-semibold rounded-[2px] border transition-colors cursor-pointer ${
+                      mode === 'single'
+                        ? 'bg-[var(--ink-primary)] border-[var(--ink-primary)] text-[var(--bg-panel)]'
+                        : 'bg-[var(--bg-inset)] border-[var(--rule-hairline)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                    }`}
+                  >
+                    Por módulo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMode('full-day')}
+                    className={`py-2 px-3 text-xs font-semibold rounded-[2px] border transition-colors cursor-pointer ${
+                      mode === 'full-day'
+                        ? 'bg-[var(--ink-primary)] border-[var(--ink-primary)] text-[var(--bg-panel)]'
+                        : 'bg-[var(--bg-inset)] border-[var(--rule-hairline)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                    }`}
+                  >
+                    Día entero ({dayBreakdown.totalHours > 0 ? `${dayBreakdown.totalHours}h` : '0h'})
+                  </button>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label
-                    htmlFor="modal-absence-date"
-                    className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1.5"
-                  >
-                    Fecha
-                  </label>
-                  <DatePicker id="modal-absence-date" value={date} onChange={setDate} />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="modal-absence-hours"
-                    className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1.5"
-                  >
-                    Horas perdidas
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      id="modal-absence-hours"
-                      type="number"
-                      required
-                      min={0.5}
-                      max={8}
-                      step={0.5}
-                      value={hours}
-                      onChange={(e) => setHours(Number(e.target.value))}
-                      className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[2px] px-3 py-2 text-xs font-mono-tabular text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)]"
-                    />
-                    <div className="flex gap-1">
-                      {[1, 2, 3].map((h) => (
-                        <button
-                          key={h}
-                          type="button"
-                          onClick={() => setHours(h)}
-                          className={`px-2.5 py-2 font-mono-tabular text-xs font-bold rounded-[2px] border transition-colors cursor-pointer ${
-                            hours === h
-                              ? 'bg-[var(--sig-active-bg)] text-[var(--sig-active)] border-[var(--sig-active)]'
-                              : 'bg-[var(--bg-inset)] text-[var(--ink-secondary)] border-[var(--rule-hairline)] hover:text-[var(--ink-primary)]'
-                          }`}
-                        >
-                          {h}h
-                        </button>
+              {mode === 'single' ? (
+                <>
+                  <div>
+                    <label
+                      htmlFor="modal-absence-subject"
+                      className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1.5"
+                    >
+                      Módulo / Asignatura
+                    </label>
+                    <select
+                      id="modal-absence-subject"
+                      value={subjectId}
+                      onChange={(e) => setSubjectId(e.target.value as SubjectId)}
+                      className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[2px] px-3 py-2 text-xs text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)]"
+                    >
+                      {SUBJECT_MODULES.map((mod) => (
+                        <option key={mod.id} value={mod.id}>
+                          [{mod.code}] {mod.name} (Límite 12%: {mod.maxAbsenceHours})
+                        </option>
                       ))}
+                    </select>
+
+                    {currentMod && (
+                      <div className="mt-2 px-3 py-2 border-y border-[var(--rule-hairline)] bg-[var(--bg-inset)] flex items-center justify-between font-mono-tabular text-xs text-[var(--ink-secondary)]">
+                        <span>
+                          Carga: <strong className="text-[var(--ink-primary)]">{currentMod.weeklyHours}</strong>
+                        </span>
+                        <span>
+                          Máx 12%: <strong className="text-[var(--sig-warn)]">{currentMod.maxAbsenceHours}</strong>
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label
+                        htmlFor="modal-absence-date"
+                        className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1.5"
+                      >
+                        Fecha
+                      </label>
+                      <DatePicker id="modal-absence-date" value={date} onChange={setDate} />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="modal-absence-hours"
+                        className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1.5"
+                      >
+                        Horas perdidas
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          id="modal-absence-hours"
+                          type="number"
+                          required
+                          min={0.5}
+                          max={8}
+                          step={0.5}
+                          value={hours}
+                          onChange={(e) => setHours(Number(e.target.value))}
+                          className="w-full bg-[var(--bg-inset)] border border-[var(--rule-medium)] rounded-[2px] px-3 py-2 text-xs font-mono-tabular text-[var(--ink-primary)] focus:outline-none focus:border-[var(--sig-active)]"
+                        />
+                        <div className="flex gap-1">
+                          {[1, 2, 3].map((h) => (
+                            <button
+                              key={h}
+                              type="button"
+                              onClick={() => setHours(h)}
+                              className={`px-2.5 py-2 font-mono-tabular text-xs font-bold rounded-[2px] border transition-colors cursor-pointer ${
+                                hours === h
+                                  ? 'bg-[var(--sig-active-bg)] text-[var(--sig-active)] border-[var(--sig-active)]'
+                                  : 'bg-[var(--bg-inset)] text-[var(--ink-secondary)] border-[var(--rule-hairline)] hover:text-[var(--ink-primary)]'
+                              }`}
+                            >
+                              {h}h
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     </div>
                   </div>
+                </>
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <label
+                      htmlFor="modal-absence-date"
+                      className="text-xs font-semibold text-[var(--ink-secondary)] block mb-1.5"
+                    >
+                      Fecha del día completo
+                    </label>
+                    <DatePicker id="modal-absence-date" value={date} onChange={setDate} />
+                  </div>
+
+                  <div className="px-3 py-2.5 border border-[var(--rule-medium)] rounded-[2px] bg-[var(--bg-inset)] space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-[var(--ink-primary)]">
+                        Horario del {dayBreakdown.dayLabel}
+                      </span>
+                      <span className="font-mono-tabular font-bold text-[var(--sig-warn)]">
+                        {dayBreakdown.totalHours > 0
+                          ? `${dayBreakdown.totalHours}h · ${dayBreakdown.items.length} módulos`
+                          : 'Sin clases'}
+                      </span>
+                    </div>
+
+                    {dayBreakdown.items.length === 0 ? (
+                      <p className="text-xs text-[var(--sig-danger)] m-0">
+                        No hay clases programadas en fin de semana. Elige un día de lunes a viernes.
+                      </p>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {dayBreakdown.items.map((item) => {
+                          const mod = SUBJECT_MAP[item.subjectId];
+                          return (
+                            <span
+                              key={item.subjectId}
+                              title={mod?.name || item.subjectId}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-[2px] bg-[var(--bg-panel)] border border-[var(--rule-hairline)] font-mono-tabular text-[11px] text-[var(--ink-primary)]"
+                            >
+                              <strong className="text-[var(--sig-active)]">
+                                {mod?.code || item.subjectId}
+                              </strong>
+                              <span className="text-[var(--ink-secondary)]">{item.hours}h</span>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div>
                 <span
@@ -324,7 +448,7 @@ export default function AddAbsenceModal({
               </button>
               <button
                 type="submit"
-                disabled={isPending}
+                disabled={isPending || (mode === 'full-day' && dayBreakdown.items.length === 0)}
                 className="px-4 py-2 rounded-[2px] bg-[var(--sig-active)] hover:bg-[var(--sig-active-hover)] text-[var(--sig-active-ink)] text-xs font-bold transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
               >
                 {isPending ? (
@@ -335,7 +459,9 @@ export default function AddAbsenceModal({
                 ) : (
                   <>
                     <Plus size={14} strokeWidth={2.5} />
-                    Registrar falta
+                    {mode === 'full-day'
+                      ? `Registrar día entero (${dayBreakdown.totalHours}h)`
+                      : 'Registrar falta'}
                   </>
                 )}
               </button>

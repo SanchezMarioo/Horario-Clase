@@ -350,3 +350,62 @@ export const FILTER_ITEMS: FilterItem[] = [
   { id: 'sub-digitalizacion', label: 'DASP' },
   { id: 'sub-sostenibilidad', label: 'SASP' },
 ];
+
+export interface DayScheduleSubjectHours {
+  subjectId: SubjectId;
+  hours: number;
+}
+
+export interface DayScheduleBreakdown {
+  dayKey: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | null;
+  dayLabel: string;
+  items: DayScheduleSubjectHours[];
+  totalHours: number;
+}
+
+const WEEKDAY_KEYS: Record<number, { key: DayScheduleBreakdown['dayKey']; label: string }> = {
+  0: { key: null, label: 'Domingo' },
+  1: { key: 'monday', label: 'Lunes' },
+  2: { key: 'tuesday', label: 'Martes' },
+  3: { key: 'wednesday', label: 'Miércoles' },
+  4: { key: 'thursday', label: 'Jueves' },
+  5: { key: 'friday', label: 'Viernes' },
+  6: { key: null, label: 'Sábado' },
+};
+
+/**
+ * Calcula las asignaturas y horas lectivas correspondientes a una fecha (YYYY-MM-DD).
+ */
+export function getScheduleBreakdownForDate(dateStr: string): DayScheduleBreakdown {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  if (!y || !m || !d) {
+    return { dayKey: null, dayLabel: 'Fecha inválida', items: [], totalHours: 0 };
+  }
+
+  const dt = new Date(y, m - 1, d);
+  const dayInfo = WEEKDAY_KEYS[dt.getDay()] ?? { key: null, label: 'Fin de semana' };
+
+  if (!dayInfo.key) {
+    return { dayKey: null, dayLabel: dayInfo.label, items: [], totalHours: 0 };
+  }
+
+  const hoursMap = new Map<SubjectId, number>();
+  for (const slot of SCHEDULE_TIME_SLOTS) {
+    if (slot.type !== 'class') continue;
+    const entry = slot.classes[dayInfo.key];
+    if (!entry) continue;
+    hoursMap.set(entry.subjectId, (hoursMap.get(entry.subjectId) ?? 0) + 1);
+  }
+
+  const items: DayScheduleSubjectHours[] = Array.from(hoursMap.entries()).map(
+    ([subjectId, hours]) => ({ subjectId, hours })
+  );
+  const totalHours = items.reduce((sum, item) => sum + item.hours, 0);
+
+  return {
+    dayKey: dayInfo.key,
+    dayLabel: dayInfo.label,
+    items,
+    totalHours,
+  };
+}

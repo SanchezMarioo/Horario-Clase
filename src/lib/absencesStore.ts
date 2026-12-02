@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 import { CACHE_TAGS, getUserAbsenceCacheTags } from './cacheTags';
 import { PublicActionError } from './actionErrors';
+import { verifyAdminAuth } from './adminAuth';
 import {
   AbsenceRecord,
   CreateAbsenceInput,
@@ -34,7 +35,12 @@ export function buildAbsenceUserWhere(
     return {
       OR: [
         { userId: safeUserId },
-        { userEmail: { equals: normalizedEmail, mode: 'insensitive' } },
+        {
+          AND: [
+            { userId: null },
+            { userEmail: { equals: normalizedEmail, mode: 'insensitive' } },
+          ],
+        },
       ],
     };
   }
@@ -102,30 +108,43 @@ export async function readUserAbsences(
   const safeLimit = clampQueryLimit(limit);
   const tags = getUserAbsenceCacheTags(safeUserId, normalizedEmail);
 
-  try {
-    const cachedFn = unstable_cache(
-      async (): Promise<AbsenceRecord[]> => {
-        const absences = await prisma.absence.findMany({
-          where,
-          orderBy: [{ createdAt: 'desc' }, { date: 'desc' }],
-          take: safeLimit,
-          select: ABSENCE_SELECT,
-        });
-        return absences.map(mapAbsenceRow);
-      },
-      ['absences-user-list-v2', safeUserId, normalizedEmail, String(safeLimit)],
-      {
-        revalidate: 300,
-        tags,
-      }
-    );
+  const cachedFn = unstable_cache(
+    async (uid: string, email: string, maxRows: number): Promise<AbsenceRecord[]> => {
+      const queryWhere = buildAbsenceUserWhere(uid, email);
+      if (!queryWhere) return [];
+      const absences = await prisma.absence.findMany({
+        where: queryWhere,
+        orderBy: [{ createdAt: 'desc' }, { date: 'desc' }],
+        take: maxRows,
+        select: ABSENCE_SELECT,
+      });
+      return absences.map(mapAbsenceRow);
+    },
+    ['absences-user-list-v2', safeUserId, normalizedEmail, String(safeLimit)],
+    {
+      revalidate: 300,
+      tags,
+    }
+  );
 
-    return await cachedFn();
-  } catch (error) {
-    console.error('Error querying user absences from database:', error);
-    return [];
-  }
+  return cachedFn(safeUserId, normalizedEmail, safeLimit);
 }
+
+const readAllAbsencesForAdminCached = unstable_cache(
+  async (maxRows: number): Promise<AbsenceRecord[]> => {
+    const absences = await prisma.absence.findMany({
+      orderBy: [{ createdAt: 'desc' }, { date: 'desc' }],
+      take: maxRows,
+      select: ABSENCE_SELECT,
+    });
+    return absences.map(mapAbsenceRow);
+  },
+  ['absences-admin-list-v2'],
+  {
+    revalidate: 300,
+    tags: [CACHE_TAGS.absencesAdmin],
+  }
+);
 
 /**
  * Lectura global acotada exclusivamente para el panel de administración.
@@ -133,30 +152,9 @@ export async function readUserAbsences(
 export async function readAllAbsencesForAdmin(
   limit = MAX_ABSENCES_QUERY_LIMIT
 ): Promise<AbsenceRecord[]> {
+  await verifyAdminAuth();
   const safeLimit = clampQueryLimit(limit);
-
-  try {
-    const cachedFn = unstable_cache(
-      async (): Promise<AbsenceRecord[]> => {
-        const absences = await prisma.absence.findMany({
-          orderBy: [{ createdAt: 'desc' }, { date: 'desc' }],
-          take: safeLimit,
-          select: ABSENCE_SELECT,
-        });
-        return absences.map(mapAbsenceRow);
-      },
-      ['absences-admin-list-v2', String(safeLimit)],
-      {
-        revalidate: 300,
-        tags: [CACHE_TAGS.absencesAdmin],
-      }
-    );
-
-    return await cachedFn();
-  } catch (error) {
-    console.error('Error querying all absences for admin:', error);
-    return [];
-  }
+  return readAllAbsencesForAdminCached(safeLimit);
 }
 
 export async function createAbsence(
@@ -201,6 +199,57 @@ export async function createAbsence(
 }
 
 /**
+ * Registra varias faltas de un mismo alumno de forma atómica (ej. día entero).
+ */
+export async function createAbsencesBatch(
+  inputs: CreateAbsenceInput[],
+  userId?: string | null,
+  userName?: string | null,
+  userEmail?: string | null
+): Promise<AbsenceRecord[]> {
+  if (inputs.length === 0) return [];
+
+  const safeUserId = userId?.trim() || null;
+  const safeUserName = userName?.trim() || null;
+  const safeUserEmail = userEmail?.trim().toLowerCase() || null;
+  const ownerWhere = buildAbsenceUserWhere(safeUserId, safeUserEmail);
+
+  if (!ownerWhere) {
+    throw new PublicActionError('No se pudo identificar al alumno para registrar las faltas.');
+  }
+
+  const createdRows = await prisma.$transaction(async (tx) => {
+    const existingCount = await tx.absence.count({ where: ownerWhere });
+    if (existingCount + inputs.length > MAX_ABSENCES_PER_STUDENT) {
+      throw new PublicActionError(
+        `Se superaría el límite máximo de ${MAX_ABSENCES_PER_STUDENT} faltas registradas por alumno.`
+      );
+    }
+
+    const results: SelectedAbsenceRow[] = [];
+    for (const input of inputs) {
+      const row = await tx.absence.create({
+        data: {
+          subjectId: input.subjectId,
+          date: input.date,
+          hours: input.hours,
+          justified: input.justified,
+          notes: input.notes,
+          userId: safeUserId,
+          userName: safeUserName,
+          userEmail: safeUserEmail,
+        },
+        select: ABSENCE_SELECT,
+      });
+      results.push(row);
+    }
+    return results;
+  });
+
+  return createdRows.map(mapAbsenceRow);
+}
+
+/**
  * Agrega estadísticas del 12% en SQL (groupBy) solo para el usuario indicado (fail-closed).
  */
 export async function calculateAbsenceStats(
@@ -217,28 +266,25 @@ export async function calculateAbsenceStats(
 
   const tags = getUserAbsenceCacheTags(safeUserId, normalizedEmail);
 
-  try {
-    const cachedFn = unstable_cache(
-      async (): Promise<ModuleAbsenceStats[]> => {
-        const groups = await prisma.absence.groupBy({
-          by: ['subjectId', 'justified'],
-          where,
-          _sum: { hours: true },
-        });
-        return calculateModuleStatsFromGroups(groups);
-      },
-      ['absences-user-stats-v2', safeUserId, normalizedEmail],
-      {
-        revalidate: 300,
-        tags,
-      }
-    );
+  const cachedFn = unstable_cache(
+    async (uid: string, email: string): Promise<ModuleAbsenceStats[]> => {
+      const queryWhere = buildAbsenceUserWhere(uid, email);
+      if (!queryWhere) return EMPTY_STATS_LIST;
+      const groups = await prisma.absence.groupBy({
+        by: ['subjectId', 'justified'],
+        where: queryWhere,
+        _sum: { hours: true },
+      });
+      return calculateModuleStatsFromGroups(groups);
+    },
+    ['absences-user-stats-v2', safeUserId, normalizedEmail],
+    {
+      revalidate: 300,
+      tags,
+    }
+  );
 
-    return await cachedFn();
-  } catch (error) {
-    console.error('Error grouping absence stats:', error);
-    return EMPTY_STATS_LIST;
-  }
+  return cachedFn(safeUserId, normalizedEmail);
 }
 
 const getStudentSummariesCached = unstable_cache(
@@ -261,10 +307,6 @@ const getStudentSummariesCached = unstable_cache(
 );
 
 export async function getStudentSummaries(): Promise<StudentAbsenceSummary[]> {
-  try {
-    return await getStudentSummariesCached();
-  } catch (error) {
-    console.error('Error computing student summaries:', error);
-    return [];
-  }
+  await verifyAdminAuth();
+  return getStudentSummariesCached();
 }
