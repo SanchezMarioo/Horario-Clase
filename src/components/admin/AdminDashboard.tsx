@@ -8,6 +8,7 @@ import { AbsenceRecord, StudentAbsenceSummary } from '@/types/absence';
 import { AcademicEvent } from '@/types/calendar';
 import { SubjectId } from '@/types/schedule';
 import type { AdminItem, AdminRequestItem } from '@/types/admin';
+import type { ICloudSyncDashboardData } from '@/types/icloud';
 import { SUBJECT_MAP } from '@/data/scheduleData';
 import { matchesAbsenceOwner } from '@/lib/absenceMatching';
 import { addAbsenceAction, deleteAbsenceAction } from '@/app/actions/absences';
@@ -36,12 +37,17 @@ const AdminManagementSection = dynamic(
   () => import('./admins/AdminManagementSection')
 );
 
+const ICloudSyncSection = dynamic(
+  () => import('./icloud/ICloudSyncSection')
+);
+
 interface AdminDashboardProps {
   initialRecords: AbsenceRecord[];
   initialSummaries?: StudentAbsenceSummary[];
   initialEvents?: AcademicEvent[];
   initialAdmins?: AdminItem[];
   initialPendingRequests?: AdminRequestItem[];
+  initialICloudData?: ICloudSyncDashboardData | null;
   userEmail?: string;
   adminUserId?: string;
   isSuperAdmin?: boolean;
@@ -53,6 +59,7 @@ export default function AdminDashboard({
   initialEvents = [],
   initialAdmins = [],
   initialPendingRequests = [],
+  initialICloudData = null,
   userEmail,
   adminUserId,
   isSuperAdmin = false,
@@ -289,6 +296,11 @@ export default function AdminDashboard({
     );
   }, [optimisticRecords, adminUserId, userEmail]);
 
+  const icloudPendingCount = useMemo(() => {
+    if (!isSuperAdmin || !initialICloudData?.hasCredentials) return 0;
+    return initialICloudData.events.filter((ev) => ev.needsSync).length;
+  }, [isSuperAdmin, initialICloudData]);
+
   return (
     <div className="w-full max-w-[1440px] flex flex-col gap-5">
       <AdminHeader userEmail={userEmail} isSuperAdmin={isSuperAdmin} />
@@ -299,6 +311,7 @@ export default function AdminDashboard({
         eventCount={initialEvents.length}
         adminCount={optimisticAdmins.length}
         pendingRequestCount={optimisticRequests.length}
+        icloudPendingCount={icloudPendingCount}
         isSuperAdmin={isSuperAdmin}
       />
 
@@ -323,6 +336,7 @@ export default function AdminDashboard({
         <CalendarMonthView
           events={initialEvents}
           absences={myAdminAbsences}
+          onRefresh={handleRefreshRequests}
           isAdmin={true}
           isSignedIn={Boolean(adminUserId)}
         />
@@ -341,6 +355,10 @@ export default function AdminDashboard({
           onRejectRequest={handleRejectRequest}
           onRefreshRequests={handleRefreshRequests}
         />
+      )}
+
+      {isSuperAdmin && activeSection === 'icloud' && initialICloudData && (
+        <ICloudSyncSection initialData={initialICloudData} />
       )}
     </div>
   );

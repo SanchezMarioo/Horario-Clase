@@ -1,0 +1,149 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  addDaysToIsoDate,
+  addMinutesToLocalDateTime,
+  buildCalendarEventIcs,
+  escapeIcsText,
+  foldIcsLine,
+  getEventIcloudFilename,
+  getEventIcloudUid,
+  zonedDateTimeToUtc,
+} from './icloudCalendarIcs';
+
+test('getEventIcloudUid and filename produce safe deterministic identifiers', () => {
+  const uid = getEventIcloudUid({ id: 'cm4abc123', icloudUid: null });
+  assert.equal(uid, 'dm2a-cm4abc123@horario-clase');
+  assert.equal(getEventIcloudFilename(uid), 'dm2a-cm4abc123@horario-clase.ics');
+
+  const customUid = getEventIcloudUid({ id: 'cm4abc123', icloudUid: 'custom-uid@test' });
+  assert.equal(customUid, 'custom-uid@test');
+});
+
+test('escapeIcsText neutralizes RFC 5545 delimiters and CRLF injection', () => {
+  const dirty = 'Temario; unidad 1, 2\\3\r\nSUMMARY:Falso\u0007';
+  assert.equal(escapeIcsText(dirty), 'Temario\\; unidad 1\\, 2\\\\3\\nSUMMARY:Falso');
+});
+
+test('foldIcsLine folds UTF-8 lines at <= 75 bytes without splitting characters', () => {
+  const longText = `SUMMARY:${'Áéíóúñ '.repeat(20)}`;
+  const folded = foldIcsLine(longText);
+  const parts = folded.split('\r\n');
+  assert.ok(parts.length > 1);
+  const encoder = new TextEncoder();
+  for (const part of parts) {
+    assert.ok(encoder.encode(part).length <= 75, `Line exceeded 75 bytes: ${part}`);
+  }
+  assert.equal(parts.slice(1).every((p) => p.startsWith(' ')), true);
+  assert.equal(folded.replace(/\r\n /g, ''), longText);
+});
+
+test('addDaysToIsoDate and addMinutesToLocalDateTime handle month/year/midnight boundaries', () => {
+  assert.equal(addDaysToIsoDate('2026-12-31', 1), '2027-01-01');
+  assert.equal(addDaysToIsoDate('2026-03-29', 1), '2026-03-30');
+  assert.deepEqual(addMinutesToLocalDateTime('2026-12-18', '23:30', 60), {
+    date: '2026-12-19',
+    time: '00:30',
+  });
+});
+
+test('zonedDateTimeToUtc respects Europe/Madrid CET (+1) and CEST (+2)', () => {
+  const winter = zonedDateTimeToUtc('2026-12-18', '09:20', 'Europe/Madrid');
+  assert.equal(winter.toISOString(), '2026-12-18T08:20:00.000Z');
+
+  const summer = zonedDateTimeToUtc('2026-06-15', '09:20', 'Europe/Madrid');
+  assert.equal(summer.toISOString(), '2026-06-15T07:20:00.000Z');
+});
+
+test('buildCalendarEventIcs generates valid all-day exam VEVENT with 09:00 day-before alarm', () => {
+  const ics = buildCalendarEventIcs(
+    {
+      id: 'ev1',
+      title: 'Parcial Jetpack Compose',
+      type: 'exam',
+      subjectId: 'sub-multimedia',
+      date: '2026-12-18',
+      time: null,
+      description: 'Temas 1 al 4\nAula 204',
+      priority: 'high',
+      completed: false,
+      isOfficial: true,
+      createdAt: new Date('2026-12-10T10:00:00.000Z'),
+      updatedAt: new Date('2026-12-11T12:00:00.000Z'),
+    },
+    {
+      timezone: 'Europe/Madrid',
+      reminderMinutes: 1440,
+      subjectInfo: { code: 'PMDM', name: 'Progr. Multimedia y Móviles' },
+      now: new Date('2026-12-14T20:00:00.000Z'),
+    }
+  );
+
+  assert.ok(ics.endsWith('\r\n'));
+  const unfolded = ics.replace(/\r\n /g, '');
+  assert.match(unfolded, /UID:dm2a-ev1@horario-clase/);
+  assert.match(unfolded, /DTSTART;VALUE=DATE:20261218/);
+  assert.match(unfolded, /DTEND;VALUE=DATE:20261219/);
+  assert.match(unfolded, /SUMMARY:\[PMDM\] Examen · Parcial Jetpack Compose/);
+  assert.match(unfolded, /TRIGGER:-PT15H/);
+  assert.match(unfolded, /TRANSP:OPAQUE/);
+  assert.doesNotMatch(unfolded, /BEGIN:VTIMEZONE/);
+});
+
+test('buildCalendarEventIcs generates timed exam VEVENT with VTIMEZONE and omits alarm when completed', () => {
+  const timedIcs = buildCalendarEventIcs(
+    {
+      id: 'ev2',
+      title: 'Examen Acceso a Datos',
+      type: 'exam',
+      subjectId: 'sub-datos',
+      date: '2026-12-20',
+      time: '09:20',
+      description: null,
+      priority: 'medium',
+      completed: false,
+      isOfficial: true,
+      createdAt: new Date('2026-12-10T10:00:00.000Z'),
+      updatedAt: new Date('2026-12-10T10:00:00.000Z'),
+    },
+    {
+      timezone: 'Europe/Madrid',
+      reminderMinutes: 60,
+      subjectInfo: { code: 'AD', name: 'Acceso a Datos' },
+      now: new Date('2026-12-14T20:00:00.000Z'),
+    }
+  );
+
+  const unfoldedTimed = timedIcs.replace(/\r\n /g, '');
+  assert.match(unfoldedTimed, /BEGIN:VTIMEZONE/);
+  assert.match(unfoldedTimed, /DTSTART;TZID=Europe\/Madrid:20261220T092000/);
+  assert.match(unfoldedTimed, /DTEND;TZID=Europe\/Madrid:20261220T102000/);
+  assert.match(unfoldedTimed, /SUMMARY:\[AD\] Examen Acceso a Datos/);
+  assert.match(unfoldedTimed, /TRIGGER:-PT60M/);
+
+  const completedIcs = buildCalendarEventIcs(
+    {
+      id: 'ev2',
+      title: 'Examen Acceso a Datos',
+      type: 'exam',
+      subjectId: 'sub-datos',
+      date: '2026-12-20',
+      time: '09:20',
+      description: null,
+      priority: 'medium',
+      completed: true,
+      isOfficial: true,
+      createdAt: new Date('2026-12-10T10:00:00.000Z'),
+      updatedAt: new Date('2026-12-10T10:00:00.000Z'),
+    },
+    {
+      timezone: 'Europe/Madrid',
+      reminderMinutes: 60,
+      subjectInfo: { code: 'AD', name: 'Acceso a Datos' },
+    }
+  );
+
+  assert.doesNotMatch(completedIcs, /BEGIN:VALARM/);
+  assert.match(completedIcs, /TRANSP:TRANSPARENT/);
+  assert.match(completedIcs, /SUMMARY:✓ \[AD\] Examen Acceso a Datos/);
+});

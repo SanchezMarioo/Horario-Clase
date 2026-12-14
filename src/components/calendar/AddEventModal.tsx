@@ -111,14 +111,20 @@ export default function AddEventModal({
           return;
         }
 
-        toast.success(
-          isEditing ? 'Evento actualizado' : 'Evento publicado en la agenda',
-          {
-            description: isEditing
-              ? `"${title}" modificado correctamente.`
-              : `"${title}" ya es visible para todo DM2A.`,
-          }
-        );
+        const successTitle = isEditing
+          ? 'Evento actualizado'
+          : 'Evento publicado en la agenda';
+        const defaultDesc = isEditing
+          ? `"${title}" modificado correctamente.`
+          : `"${title}" ya es visible para todo DM2A.`;
+
+        if (res.message && res.message.includes('iCloud falló')) {
+          toast.warning(successTitle, { description: res.message });
+        } else {
+          toast.success(successTitle, {
+            description: res.message || defaultDesc,
+          });
+        }
 
         if (!isEditing) {
           setTitle('');

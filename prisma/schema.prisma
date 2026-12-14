@@ -9,25 +9,45 @@ datasource db {
 }
 
 model AcademicEvent {
-  id          String   @id @default(cuid())
-  title       String
-  type        String   // "exam" | "assignment" | "project" | "reminder"
-  subjectId   String   // "sub-multimedia", "sub-datos", etc. o "general"
-  date        String   // Formato "YYYY-MM-DD"
-  time        String?  // Formato "HH:mm" (opcional)
-  description String?
-  priority    String   @default("medium") // "low" | "medium" | "high"
-  completed   Boolean  @default(false)
-  isOfficial  Boolean  @default(false)    // Marcado por admin / delegado
-  authorId    String?  // Clerk userId
-  authorName  String?  // Nombre del alumno / autor
-  authorEmail String?  // Email del autor
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id              String    @id @default(cuid())
+  title           String
+  type            String    // "exam" | "assignment" | "project" | "reminder"
+  subjectId       String    // "sub-multimedia", "sub-datos", etc. o "general"
+  date            String    // Formato "YYYY-MM-DD"
+  time            String?   // Formato "HH:mm" (opcional)
+  description     String?
+  priority        String    @default("medium") // "low" | "medium" | "high"
+  completed       Boolean   @default(false)
+  isOfficial      Boolean   @default(false)    // Marcado por admin / delegado
+  authorId        String?   // Clerk userId
+  authorName      String?   // Nombre del alumno / autor
+  authorEmail     String?   // Email del autor
+  icloudUid       String?
+  icloudObjectUrl String?
+  icloudEtag      String?
+  icloudSyncedAt  DateTime?
+  icloudSyncError String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   @@index([date, time])
   @@index([subjectId])
   @@index([completed, date, time])
+  @@index([type, date])
+}
+
+model ICloudSyncConfig {
+  id              String    @id @default("default")
+  enabled         Boolean   @default(true)
+  onlyExams       Boolean   @default(true)
+  calendarUrl     String?
+  calendarName    String?
+  reminderMinutes Int       @default(1440)
+  lastSyncAt      DateTime?
+  lastSyncError   String?
+  updatedBy       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 }
 
 model Absence {

@@ -128,7 +128,13 @@ export function useCalendarMutations({
                   toast.error('Error al eliminar', { description: res.error });
                   return;
                 }
-                toast.success('Evento eliminado');
+                if (res.message && res.message.includes('iCloud falló')) {
+                  toast.warning('Evento eliminado', { description: res.message });
+                } else {
+                  toast.success('Evento eliminado', {
+                    description: res.message,
+                  });
+                }
                 onRefresh?.();
               } catch {
                 toast.error('Error de conexión al eliminar el evento');
@@ -186,6 +192,7 @@ export function useCalendarMutations({
 
           onRefresh?.();
           toast.success(`"${ev.title}" movido al ${targetDateStr}`, {
+            description: res.message,
             action: {
               label: 'Deshacer',
               onClick: () => {

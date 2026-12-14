@@ -49,6 +49,12 @@ ADMIN_EMAILS=tu_email@ejemplo.com
 DATABASE_URL="postgresql://usuario:password@host:6543/postgres?pgbouncer=true"
 # Conexión directa (puerto 5432) para migraciones y prisma db push:
 DIRECT_URL="postgresql://usuario:password@host:5432/postgres"
+
+# Opcional: sincronización automática de exámenes con iCloud (solo Superadmin)
+ICLOUD_EMAIL=tu_apple_id@icloud.com
+ICLOUD_APP_PASSWORD=xxxx-xxxx-xxxx-xxxx
+ICLOUD_CALENDAR_NAME=Calendario
+ICLOUD_TIMEZONE=Europe/Madrid
 ```
 
 ### 2. Sincronizar Base de Datos

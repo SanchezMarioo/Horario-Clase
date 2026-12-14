@@ -8,6 +8,7 @@ import {
 } from '@/lib/absencesStore';
 import { fetchPublicEvents } from '@/lib/calendarStore';
 import { fetchAdminsList, fetchPendingAdminRequestsList } from '@/lib/adminStore';
+import { fetchICloudDashboardData } from '@/lib/icloudCaldav';
 import { getFreshAdminRole, getRequestVerifiedEmail } from '@/lib/adminAuth';
 import AdminDashboard from '@/components/admin/AdminDashboard';
 import AdminRequestCard from '@/components/admin/AdminRequestCard';
@@ -70,12 +71,14 @@ async function AdminDashboardLoader({
     initialEvents,
     initialAdmins,
     initialPendingRequests,
+    initialICloudData,
   ] = await Promise.all([
     readAllAbsencesForAdmin(500),
     getStudentSummaries(),
     fetchPublicEvents(),
     isSuper ? fetchAdminsList() : Promise.resolve([]),
     isSuper ? fetchPendingAdminRequestsList() : Promise.resolve([]),
+    isSuper ? fetchICloudDashboardData() : Promise.resolve(null),
   ]);
 
   return (
@@ -85,6 +88,7 @@ async function AdminDashboardLoader({
       initialEvents={initialEvents}
       initialAdmins={initialAdmins}
       initialPendingRequests={initialPendingRequests}
+      initialICloudData={initialICloudData}
       userEmail={userEmail ?? undefined}
       adminUserId={userId}
       isSuperAdmin={isSuper}
