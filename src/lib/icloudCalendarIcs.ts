@@ -295,42 +295,39 @@ function buildAlarmTrigger(isAllDay: boolean, reminderMinutes: number): string {
   return `TRIGGER:-PT${reminderMinutes}M`;
 }
 
-/**
- * Construye un archivo VCALENDAR RFC 5545 listo para enviar por CalDAV a iCloud.
- */
-export function buildCalendarEventIcs(
-  event: ICloudSyncableEvent,
-  options: BuildIcsOptions = {}
-): string {
-  const timezone = options.timezone?.trim() || DEFAULT_TIMEZONE;
-  const reminderMinutes = Math.max(0, Math.floor(options.reminderMinutes ?? 1440));
-  const now = options.now ?? new Date();
-  const uid = getEventIcloudUid(event);
-  const summary = buildIcsSummary(event, options.subjectInfo);
-  const description = buildIcsDescription(event, options.subjectInfo);
-  const typeLabel = EVENT_TYPE_LABELS[event.type] || 'Evento';
+export interface BuildFeedIcsOptions {
+  calendarName?: string;
+  calendarDescription?: string;
+  timezone?: string;
+  reminderMinutes?: number;
+  getSubjectInfo?: (subjectId: string) => ICloudSubjectInfo | null;
+  now?: Date;
+}
 
+function buildVEventLines(
+  event: ICloudSyncableEvent,
+  options: {
+    timezone: string;
+    reminderMinutes: number;
+    subjectInfo?: ICloudSubjectInfo | null;
+    now: Date;
+    useMadridVTimezone: boolean;
+  }
+): string[] {
+  const { timezone, reminderMinutes, subjectInfo, now, useMadridVTimezone } = options;
+  const uid = getEventIcloudUid(event);
+  const summary = buildIcsSummary(event, subjectInfo);
+  const description = buildIcsDescription(event, subjectInfo);
+  const typeLabel = EVENT_TYPE_LABELS[event.type] || 'Evento';
   const isAllDay = !event.time;
-  const useMadridVTimezone = !isAllDay && timezone === DEFAULT_TIMEZONE;
 
   const lines: string[] = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Horario DM2A//iCloud CalDAV Sync//ES',
-    'CALSCALE:GREGORIAN',
-  ];
-
-  if (useMadridVTimezone) {
-    lines.push(...buildMadridVTimezoneLines());
-  }
-
-  lines.push(
     'BEGIN:VEVENT',
     `UID:${escapeIcsText(uid)}`,
     `DTSTAMP:${formatUtcIcsTimestamp(now)}`,
     `CREATED:${formatUtcIcsTimestamp(event.createdAt)}`,
-    `LAST-MODIFIED:${formatUtcIcsTimestamp(event.updatedAt)}`
-  );
+    `LAST-MODIFIED:${formatUtcIcsTimestamp(event.updatedAt)}`,
+  ];
 
   if (isAllDay) {
     const startCompact = event.date.replaceAll('-', '');
@@ -373,7 +370,98 @@ export function buildCalendarEventIcs(
     );
   }
 
-  lines.push('END:VEVENT', 'END:VCALENDAR');
+  lines.push('END:VEVENT');
+  return lines;
+}
+
+/**
+ * Construye un archivo VCALENDAR RFC 5545 listo para enviar por CalDAV a iCloud.
+ */
+export function buildCalendarEventIcs(
+  event: ICloudSyncableEvent,
+  options: BuildIcsOptions = {}
+): string {
+  const timezone = options.timezone?.trim() || DEFAULT_TIMEZONE;
+  const reminderMinutes = Math.max(0, Math.floor(options.reminderMinutes ?? 1440));
+  const now = options.now ?? new Date();
+  const isAllDay = !event.time;
+  const useMadridVTimezone = !isAllDay && timezone === DEFAULT_TIMEZONE;
+
+  const lines: string[] = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Horario DM2A//iCloud CalDAV Sync//ES',
+    'CALSCALE:GREGORIAN',
+  ];
+
+  if (useMadridVTimezone) {
+    lines.push(...buildMadridVTimezoneLines());
+  }
+
+  lines.push(
+    ...buildVEventLines(event, {
+      timezone,
+      reminderMinutes,
+      subjectInfo: options.subjectInfo,
+      now,
+      useMadridVTimezone,
+    })
+  );
+
+  lines.push('END:VCALENDAR');
+
+  return `${lines.map(foldIcsLine).join('\r\n')}\r\n`;
+}
+
+/**
+ * Genera un feed iCalendar (.ics / webcal://) completo con múltiples eventos públicos para suscripción.
+ */
+export function buildCalendarFeedIcs(
+  events: ICloudSyncableEvent[],
+  options: BuildFeedIcsOptions = {}
+): string {
+  const timezone = options.timezone?.trim() || DEFAULT_TIMEZONE;
+  const reminderMinutes = Math.max(0, Math.floor(options.reminderMinutes ?? 1440));
+  const now = options.now ?? new Date();
+  const calendarName = options.calendarName?.trim() || 'Calendario DM2A';
+  const calendarDescription =
+    options.calendarDescription?.trim() ||
+    'Agenda académica compartida de 2º DAM (DM2A)';
+
+  const hasTimedEvents = events.some((ev) => Boolean(ev.time));
+  const useMadridVTimezone = hasTimedEvents && timezone === DEFAULT_TIMEZONE;
+
+  const lines: string[] = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Horario DM2A//Suscripcion iCalendar//ES',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    `X-WR-CALNAME:${escapeIcsText(calendarName)}`,
+    `X-WR-CALDESC:${escapeIcsText(calendarDescription)}`,
+    `X-WR-TIMEZONE:${escapeIcsText(timezone)}`,
+    'REFRESH-INTERVAL;VALUE=DURATION:PT1H',
+    'X-PUBLISHED-TTL:PT1H',
+  ];
+
+  if (useMadridVTimezone) {
+    lines.push(...buildMadridVTimezoneLines());
+  }
+
+  for (const ev of events) {
+    const subjectInfo = options.getSubjectInfo ? options.getSubjectInfo(ev.subjectId) : null;
+    lines.push(
+      ...buildVEventLines(ev, {
+        timezone,
+        reminderMinutes,
+        subjectInfo,
+        now,
+        useMadridVTimezone: !ev.time ? false : useMadridVTimezone,
+      })
+    );
+  }
+
+  lines.push('END:VCALENDAR');
 
   return `${lines.map(foldIcsLine).join('\r\n')}\r\n`;
 }

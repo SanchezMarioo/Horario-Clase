@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, memo, useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import { Plus, Pencil, ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
+import { Plus, Pencil, ChevronLeft, ChevronRight, Calendar, CalendarPlus } from 'lucide-react';
 import { AcademicEvent } from '@/types/calendar';
 import { SubjectId } from '@/types/schedule';
 import { SUBJECT_MAP } from '@/data/scheduleData';
@@ -16,6 +16,7 @@ import {
 
 const loadAddEventModal = () => import('./AddEventModal');
 const AddEventModal = dynamic(loadAddEventModal);
+const CalendarSubscribeModal = dynamic(() => import('./CalendarSubscribeModal'));
 
 interface UpcomingEventsWidgetProps {
   events: AcademicEvent[];
@@ -37,6 +38,7 @@ function UpcomingEventsWidgetComponent({
   isLoading = false,
 }: UpcomingEventsWidgetProps) {
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isSubscribeOpen, setIsSubscribeOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<AcademicEvent | null>(null);
   const [pageState, setPageState] = useState<{
     filter: 'all' | SubjectId;
@@ -104,6 +106,13 @@ function UpcomingEventsWidgetComponent({
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsSubscribeOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-elevated)] transition-colors duration-100 cursor-pointer"
+            >
+              <CalendarPlus size={13} /> Suscribir (.ics)
+            </button>
             {onOpenCalendar && (
               <button
                 type="button"
@@ -171,6 +180,15 @@ function UpcomingEventsWidgetComponent({
                   </button>
                 </div>
               )}
+
+              <button
+                type="button"
+                onClick={() => setIsSubscribeOpen(true)}
+                title="Suscribirse al calendario en iPhone o Google Calendar"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] bg-[var(--bg-panel)] hover:bg-[var(--bg-elevated)] border border-[var(--rule-medium)] hover:border-[var(--rule-strong)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors duration-100 cursor-pointer"
+              >
+                <CalendarPlus size={13} /> Suscribir (.ics)
+              </button>
 
               {onOpenCalendar && (
                 <button
@@ -273,6 +291,14 @@ function UpcomingEventsWidgetComponent({
           onEventAdded={onRefresh}
           isAdmin={isAdmin}
           eventToEdit={editingEvent}
+        />
+      )}
+
+      {isSubscribeOpen && (
+        <CalendarSubscribeModal
+          isOpen={isSubscribeOpen}
+          onClose={() => setIsSubscribeOpen(false)}
+          defaultSubject={activeFilter}
         />
       )}
     </section>

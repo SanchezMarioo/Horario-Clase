@@ -19,6 +19,7 @@ import CalendarDaySidebar from './CalendarDaySidebar';
 
 const loadAddEventModal = () => import('./AddEventModal');
 const AddEventModal = dynamic(loadAddEventModal);
+const CalendarSubscribeModal = dynamic(() => import('./CalendarSubscribeModal'));
 const EMPTY_ABSENCES: AbsenceRecord[] = [];
 
 interface CalendarMonthViewProps {
@@ -55,6 +56,7 @@ export default function CalendarMonthView({
   const [filterType, setFilterType] = useState<CalendarFilterType>('all');
   const [localSubjectFilter, setLocalSubjectFilter] = useState<'all' | SubjectId>('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isSubscribeModalOpen, setIsSubscribeModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<AcademicEvent | null>(null);
 
   useEffect(() => {
@@ -318,6 +320,7 @@ export default function CalendarMonthView({
         onSubjectFilterChange={setEffectiveSubjectFilter}
         onFilterTypeChange={setFilterType}
         onOpenNewEvent={handleOpenNewEvent}
+        onOpenSubscribe={() => setIsSubscribeModalOpen(true)}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] xl:grid-cols-[1fr_400px] gap-6 items-start">
@@ -419,6 +422,14 @@ export default function CalendarMonthView({
           defaultDate={selectedDateStr}
           isAdmin={isAdmin}
           eventToEdit={editingEvent}
+        />
+      )}
+
+      {isSubscribeModalOpen && (
+        <CalendarSubscribeModal
+          isOpen={isSubscribeModalOpen}
+          onClose={() => setIsSubscribeModalOpen(false)}
+          defaultSubject={effectiveSubjectFilter}
         />
       )}
     </div>

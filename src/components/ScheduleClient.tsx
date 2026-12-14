@@ -9,6 +9,7 @@ import FilterBar from '@/components/FilterBar';
 import ScheduleTable from '@/components/ScheduleTable';
 import FooterStats from '@/components/FooterStats';
 import UpcomingEventsWidget from '@/components/calendar/UpcomingEventsWidget';
+import CalendarSyncGuide from '@/components/calendar/CalendarSyncGuide';
 import {
   SUBJECT_MODULES,
   SCHEDULE_TIME_SLOTS,
@@ -294,6 +295,8 @@ export default function ScheduleClient({ initialData }: ScheduleClientProps) {
           />
         </main>
       )}
+
+      <CalendarSyncGuide activeSubjectFilter={activeFilter} />
 
       <FooterStats />
 

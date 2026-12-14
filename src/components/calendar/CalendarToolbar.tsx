@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { CalendarPlus, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { CalendarEventType } from '@/types/calendar';
 import { SubjectId } from '@/types/schedule';
 import { SUBJECT_MODULES } from '@/data/scheduleData';
@@ -33,6 +33,7 @@ interface CalendarToolbarProps {
   onSubjectFilterChange: (subjectId: 'all' | SubjectId) => void;
   onFilterTypeChange: (type: CalendarFilterType) => void;
   onOpenNewEvent: () => void;
+  onOpenSubscribe?: () => void;
 }
 
 export default function CalendarToolbar({
@@ -46,6 +47,7 @@ export default function CalendarToolbar({
   onSubjectFilterChange,
   onFilterTypeChange,
   onOpenNewEvent,
+  onOpenSubscribe,
 }: CalendarToolbarProps) {
   return (
     <div className="pb-3 border-b border-[var(--rule-medium)] flex flex-wrap justify-between items-center gap-3">
@@ -125,6 +127,17 @@ export default function CalendarToolbar({
             );
           })}
         </div>
+
+        {onOpenSubscribe && (
+          <button
+            type="button"
+            onClick={onOpenSubscribe}
+            title="Suscribirse en iPhone o Google Calendar (.ics)"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-panel)] hover:bg-[var(--bg-elevated)] border border-[var(--rule-medium)] hover:border-[var(--rule-strong)] text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors duration-100 cursor-pointer"
+          >
+            <CalendarPlus size={14} /> Suscribir (.ics)
+          </button>
+        )}
 
         <button
           type="button"

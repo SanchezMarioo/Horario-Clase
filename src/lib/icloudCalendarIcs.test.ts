@@ -4,6 +4,7 @@ import {
   addDaysToIsoDate,
   addMinutesToLocalDateTime,
   buildCalendarEventIcs,
+  buildCalendarFeedIcs,
   escapeIcsText,
   foldIcsLine,
   getEventIcloudFilename,
@@ -146,4 +147,66 @@ test('buildCalendarEventIcs generates timed exam VEVENT with VTIMEZONE and omits
   assert.doesNotMatch(completedIcs, /BEGIN:VALARM/);
   assert.match(completedIcs, /TRANSP:TRANSPARENT/);
   assert.match(completedIcs, /SUMMARY:✓ \[AD\] Examen Acceso a Datos/);
+});
+
+test('buildCalendarFeedIcs generates multi-event feed with single VTIMEZONE and PUBLISH headers', () => {
+  const feed = buildCalendarFeedIcs(
+    [
+      {
+        id: 'f1',
+        title: 'Examen SGE',
+        type: 'exam',
+        subjectId: 'sub-gestion',
+        date: '2026-12-18',
+        time: null,
+        description: null,
+        priority: 'high',
+        completed: false,
+        isOfficial: true,
+        createdAt: new Date('2026-12-10T10:00:00.000Z'),
+        updatedAt: new Date('2026-12-10T10:00:00.000Z'),
+      },
+      {
+        id: 'f2',
+        title: 'Entrega Interfaces',
+        type: 'assignment',
+        subjectId: 'sub-interfaces',
+        date: '2026-12-21',
+        time: '11:25',
+        description: 'Subir ZIP a Moodle',
+        priority: 'medium',
+        completed: false,
+        isOfficial: false,
+        createdAt: new Date('2026-12-11T10:00:00.000Z'),
+        updatedAt: new Date('2026-12-11T10:00:00.000Z'),
+      },
+    ],
+    {
+      calendarName: 'Calendario DM2A',
+      timezone: 'Europe/Madrid',
+      reminderMinutes: 1440,
+      getSubjectInfo: (id) =>
+        id === 'sub-gestion'
+          ? { code: 'SGE', name: 'Sistemas de Gestión Empresarial' }
+          : { code: 'DI', name: 'Desarrollo de Interfaces' },
+      now: new Date('2026-12-14T20:00:00.000Z'),
+    }
+  );
+
+  const unfolded = feed.replace(/\r\n /g, '');
+  assert.match(unfolded, /METHOD:PUBLISH/);
+  assert.match(unfolded, /X-WR-CALNAME:Calendario DM2A/);
+  assert.equal((unfolded.match(/BEGIN:VTIMEZONE/g) ?? []).length, 1);
+  assert.equal((unfolded.match(/BEGIN:VEVENT/g) ?? []).length, 2);
+  assert.match(unfolded, /SUMMARY:\[SGE\] Examen SGE/);
+  assert.match(unfolded, /SUMMARY:\[DI\] Tarea · Entrega Interfaces/);
+});
+
+test('buildCalendarFeedIcs emits valid empty VCALENDAR when there are zero events', () => {
+  const emptyFeed = buildCalendarFeedIcs([], { calendarName: 'Exámenes DM2A' });
+  assert.match(emptyFeed, /BEGIN:VCALENDAR/);
+  assert.match(emptyFeed, /X-WR-CALNAME:Exámenes DM2A/);
+  assert.match(emptyFeed, /END:VCALENDAR/);
+  assert.doesNotMatch(emptyFeed, /BEGIN:VEVENT/);
+  assert.doesNotMatch(emptyFeed, /BEGIN:VTIMEZONE/);
 });
