@@ -210,3 +210,34 @@ test('buildCalendarFeedIcs emits valid empty VCALENDAR when there are zero event
   assert.doesNotMatch(emptyFeed, /BEGIN:VEVENT/);
   assert.doesNotMatch(emptyFeed, /BEGIN:VTIMEZONE/);
 });
+
+test('buildCalendarFeedIcs supports multi-day vacation spans and disableAlarm without VALARM', () => {
+  const feed = buildCalendarFeedIcs(
+    [
+      {
+        id: 'school-navidad-2026',
+        title: 'Vacaciones de Navidad',
+        type: 'vacation',
+        subjectId: 'general',
+        date: '2026-12-23',
+        endDate: '2027-01-10',
+        time: null,
+        description: 'Del 23 dic al 10 ene.',
+        priority: 'medium',
+        completed: false,
+        isOfficial: true,
+        disableAlarm: true,
+        createdAt: new Date('2026-09-01T08:00:00.000Z'),
+        updatedAt: new Date('2026-09-01T08:00:00.000Z'),
+      },
+    ],
+    { calendarName: 'Calendario DM2A', reminderMinutes: 1440 }
+  );
+
+  const unfolded = feed.replace(/\r\n /g, '');
+  assert.match(unfolded, /DTSTART;VALUE=DATE:20261223/);
+  assert.match(unfolded, /DTEND;VALUE=DATE:20270111/);
+  assert.match(unfolded, /SUMMARY:\[DM2A\] Vacaciones · Vacaciones de Navidad/);
+  assert.match(unfolded, /TRANSP:TRANSPARENT/);
+  assert.doesNotMatch(unfolded, /BEGIN:VALARM/);
+});

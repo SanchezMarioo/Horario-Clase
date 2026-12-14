@@ -324,55 +324,76 @@ export default function CalendarMonthView({
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] xl:grid-cols-[1fr_400px] gap-6 items-start">
-        <div className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] rounded-[2px] overflow-hidden">
-          <div className="grid grid-cols-7 bg-[var(--bg-inset)] border-b border-[var(--rule-medium)]">
-            {WEEKDAYS.map((day, idx) => (
-              <div
-                key={day}
-                className={`font-mono-tabular text-xs font-bold py-2 text-center border-r last:border-r-0 border-[var(--rule-hairline)] ${
-                  idx >= 5 ? 'text-[var(--ink-muted)]' : 'text-[var(--ink-primary)]'
-                }`}
-              >
-                {day}
-              </div>
-            ))}
+        <div className="flex flex-col gap-2.5 min-w-0">
+          <div className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] rounded-[2px] overflow-hidden">
+            <div className="grid grid-cols-7 bg-[var(--bg-inset)] border-b border-[var(--rule-medium)]">
+              {WEEKDAYS.map((day, idx) => (
+                <div
+                  key={day}
+                  className={`font-mono-tabular text-xs font-bold py-2 text-center border-r last:border-r-0 border-[var(--rule-hairline)] ${
+                    idx >= 5 ? 'text-[var(--ink-muted)]' : 'text-[var(--ink-primary)]'
+                  }`}
+                >
+                  {day}
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-7 divide-x divide-y divide-[var(--rule-hairline)]">
+              {calendarCells.map((cell) => {
+                const dayEvents = eventsByDate[cell.dateStr];
+                const dayAbsencesInfo = !isAbsencesLoading
+                  ? absencesInfoByDate[cell.dateStr]
+                  : undefined;
+                const draggingEventIdInCell =
+                  draggedEvent && dayEvents?.some((ev) => ev.id === draggedEvent.id)
+                    ? draggedEvent.id
+                    : null;
+
+                return (
+                  <CalendarDayCell
+                    key={cell.key}
+                    cell={cell}
+                    dayEvents={dayEvents}
+                    dayAbsencesInfo={dayAbsencesInfo}
+                    isSelected={cell.dateStr === selectedDateStr}
+                    isToday={cell.dateStr === todayStr}
+                    isDragOver={
+                      dragOverDateStr === cell.dateStr && draggedEvent?.date !== cell.dateStr
+                    }
+                    draggingEventIdInCell={draggingEventIdInCell}
+                    isAdmin={isAdmin}
+                    isLoading={isLoading}
+                    onSelectDate={setSelectedDateStr}
+                    onQuickAddEvent={handleQuickAddEvent}
+                    onDragStartEvent={handleDragStartEvent}
+                    onDragEndEvent={handleDragEndEvent}
+                    onDragOverCell={handleDragOverCell}
+                    onDragLeaveCell={handleDragLeaveCell}
+                    onDropOnCell={handleDropOnCell}
+                  />
+                );
+              })}
+            </div>
           </div>
 
-          <div className="grid grid-cols-7 divide-x divide-y divide-[var(--rule-hairline)]">
-            {calendarCells.map((cell) => {
-              const dayEvents = eventsByDate[cell.dateStr];
-              const dayAbsencesInfo = !isAbsencesLoading
-                ? absencesInfoByDate[cell.dateStr]
-                : undefined;
-              const draggingEventIdInCell =
-                draggedEvent && dayEvents?.some((ev) => ev.id === draggedEvent.id)
-                  ? draggedEvent.id
-                  : null;
-
-              return (
-                <CalendarDayCell
-                  key={cell.key}
-                  cell={cell}
-                  dayEvents={dayEvents}
-                  dayAbsencesInfo={dayAbsencesInfo}
-                  isSelected={cell.dateStr === selectedDateStr}
-                  isToday={cell.dateStr === todayStr}
-                  isDragOver={
-                    dragOverDateStr === cell.dateStr && draggedEvent?.date !== cell.dateStr
-                  }
-                  draggingEventIdInCell={draggingEventIdInCell}
-                  isAdmin={isAdmin}
-                  isLoading={isLoading}
-                  onSelectDate={setSelectedDateStr}
-                  onQuickAddEvent={handleQuickAddEvent}
-                  onDragStartEvent={handleDragStartEvent}
-                  onDragEndEvent={handleDragEndEvent}
-                  onDragOverCell={handleDragOverCell}
-                  onDragLeaveCell={handleDragLeaveCell}
-                  onDropOnCell={handleDropOnCell}
-                />
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[var(--ink-secondary)] px-0.5">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-[1px] bg-[var(--sig-danger)]" aria-hidden="true" />
+              <span>Fiesta laboral</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-[1px] bg-[var(--sig-warn)]" aria-hidden="true" />
+              <span>Día no lectivo</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-[1px] bg-[var(--sig-ok)]" aria-hidden="true" />
+              <span>Vacaciones escolares</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-[1px] bg-[var(--sig-active)]" aria-hidden="true" />
+              <span>Inicio / Fin curso (9 sep – 17 jun)</span>
+            </span>
           </div>
         </div>
 

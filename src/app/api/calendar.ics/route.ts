@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { fetchPublicEvents } from '@/lib/calendarStore';
+import { getSchoolCalendarAsFeedEvents } from '@/data/academicCalendarData';
 import { SUBJECT_MAP } from '@/data/scheduleData';
 import { SUBJECT_IDS, type SubjectId } from '@/types/schedule';
 import type { CalendarEventType } from '@/types/calendar';
@@ -61,20 +62,23 @@ export async function GET(request: NextRequest) {
     return true;
   });
 
-  const syncableEvents: ICloudSyncableEvent[] = filteredEvents.map((ev) => ({
-    id: ev.id,
-    title: ev.title,
-    type: ev.type,
-    subjectId: ev.subjectId,
-    date: ev.date,
-    time: ev.time ?? null,
-    description: ev.description ?? null,
-    priority: ev.priority,
-    completed: ev.completed,
-    isOfficial: ev.isOfficial,
-    createdAt: new Date(ev.createdAt),
-    updatedAt: new Date(ev.updatedAt),
-  }));
+  const syncableEvents: ICloudSyncableEvent[] = [
+    ...filteredEvents.map((ev) => ({
+      id: ev.id,
+      title: ev.title,
+      type: ev.type,
+      subjectId: ev.subjectId,
+      date: ev.date,
+      time: ev.time ?? null,
+      description: ev.description ?? null,
+      priority: ev.priority,
+      completed: ev.completed,
+      isOfficial: ev.isOfficial,
+      createdAt: new Date(ev.createdAt),
+      updatedAt: new Date(ev.updatedAt),
+    })),
+    ...(!typeFilter && !subjectFilter ? getSchoolCalendarAsFeedEvents() : []),
+  ];
 
   const isExamsOnly = typeFilter?.size === 1 && typeFilter.has('exam');
   const subjectMod =
@@ -93,7 +97,7 @@ export async function GET(request: NextRequest) {
     calendarName,
     calendarDescription: isExamsOnly
       ? 'Exámenes oficiales y fechas de prueba del grupo DM2A (2º DAM)'
-      : 'Exámenes, entregas, proyectos y avisos del grupo DM2A (2º DAM)',
+      : 'Exámenes, entregas, festivos y vacaciones escolares del grupo DM2A (2º DAM)',
     timezone,
     reminderMinutes: 1440,
     getSubjectInfo,

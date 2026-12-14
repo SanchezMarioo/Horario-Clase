@@ -6,6 +6,10 @@ import { AcademicEvent } from '@/types/calendar';
 import { AbsenceRecord } from '@/types/absence';
 import { SUBJECT_MAP } from '@/data/scheduleData';
 import {
+  getSchoolDayMarkersForDate,
+  SCHOOL_DAY_KIND_META,
+} from '@/data/academicCalendarData';
+import {
   CalendarGridCell,
   EVENT_TYPE_META,
   formatAbsenceHours,
@@ -59,6 +63,9 @@ function CalendarDayCellComponent({
   const dayAbsences = dayAbsencesInfo?.items ?? [];
   const dayAbsenceHours = dayAbsencesInfo?.totalHours ?? 0;
   const hasUnjustifiedAbsence = dayAbsencesInfo?.hasUnjustified ?? false;
+  const schoolMarkers = getSchoolDayMarkersForDate(cell.dateStr);
+  const primaryMarker = schoolMarkers[0];
+  const markerMeta = primaryMarker ? SCHOOL_DAY_KIND_META[primaryMarker.kind] : null;
 
   return (
     <div
@@ -73,6 +80,8 @@ function CalendarDayCellComponent({
       className={`group min-h-[62px] sm:min-h-[98px] p-1.5 sm:p-2 text-left transition-colors duration-100 cursor-pointer flex flex-col justify-between gap-1 sm:gap-1.5 select-none ${
         isDragOver || isSelected
           ? 'bg-[var(--sig-active-bg)] shadow-[inset_0_0_0_1.5px_var(--sig-active)]'
+          : markerMeta
+          ? markerMeta.cellBg
           : cell.isCurrentMonth
           ? 'bg-[var(--bg-panel)] hover:bg-[var(--bg-elevated)]'
           : 'bg-[var(--bg-inset)] hover:bg-[var(--bg-elevated)]'
@@ -141,9 +150,16 @@ function CalendarDayCellComponent({
             <span className="tech-skeleton h-3.5 w-full block" />
           )}
         </div>
-      ) : dayEvents.length > 0 || dayAbsences.length > 0 ? (
+      ) : dayEvents.length > 0 || dayAbsences.length > 0 || primaryMarker ? (
         <>
           <div className="flex sm:hidden flex-wrap items-center gap-1 pt-0.5">
+            {primaryMarker && markerMeta && (
+              <span
+                title={primaryMarker.title}
+                className={`w-2 h-2 rounded-[1px] ${markerMeta.dot}`}
+                aria-hidden="true"
+              />
+            )}
             {dayEvents.slice(0, 3).map((ev) => {
               const meta = EVENT_TYPE_META[ev.type];
               return (
@@ -168,6 +184,18 @@ function CalendarDayCellComponent({
           </div>
 
           <div className="hidden sm:flex flex-col gap-1 w-full">
+            {primaryMarker && markerMeta && (
+              <div
+                title={`${primaryMarker.title} — ${primaryMarker.description}`}
+                className={`text-[11px] leading-[1.2] font-semibold truncate flex items-center gap-1 ${markerMeta.text}`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-[1px] shrink-0 ${markerMeta.dot}`}
+                  aria-hidden="true"
+                />
+                <span className="truncate">{primaryMarker.shortLabel}</span>
+              </div>
+            )}
             {dayEvents.slice(0, 2).map((ev) => {
               const meta = EVENT_TYPE_META[ev.type];
               const subject = ev.subjectId !== 'general' ? SUBJECT_MAP[ev.subjectId] : null;

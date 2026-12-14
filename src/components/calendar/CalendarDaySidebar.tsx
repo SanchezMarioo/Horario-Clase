@@ -6,6 +6,10 @@ import { AcademicEvent } from '@/types/calendar';
 import { AbsenceRecord } from '@/types/absence';
 import { SUBJECT_MAP } from '@/data/scheduleData';
 import {
+  getSchoolDayMarkersForDate,
+  SCHOOL_DAY_KIND_META,
+} from '@/data/academicCalendarData';
+import {
   EVENT_TYPE_META,
   MONTH_NAMES,
   formatAbsenceHours,
@@ -97,6 +101,7 @@ export default function CalendarDaySidebar({
   onDragEndEvent,
 }: CalendarDaySidebarProps) {
   const selectedRel = getRelativeDayLabel(selectedDateStr);
+  const schoolMarkers = getSchoolDayMarkersForDate(selectedDateStr);
 
   const directListHeading =
     filterType === 'absence'
@@ -362,6 +367,28 @@ export default function CalendarDaySidebar({
         </div>
       </div>
 
+      {schoolMarkers.length > 0 && (
+        <div className="divide-y divide-[var(--rule-hairline)] border-b border-[var(--rule-medium)]">
+          {schoolMarkers.map((marker) => {
+            const mMeta = SCHOOL_DAY_KIND_META[marker.kind];
+            return (
+              <div key={marker.id} className="pb-2.5 flex flex-col gap-0.5">
+                <span className={`inline-flex items-center gap-1.5 text-xs font-bold ${mMeta.text}`}>
+                  <span className={`w-2 h-2 rounded-[1px] shrink-0 ${mMeta.dot}`} aria-hidden="true" />
+                  {mMeta.label}
+                </span>
+                <div className="text-sm font-bold text-[var(--ink-primary)] leading-snug">
+                  {marker.title}
+                </div>
+                <p className="text-xs text-[var(--ink-secondary)] leading-relaxed m-0">
+                  {marker.description}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {!isAbsencesLoading && selectedDayAbsences.length > 0 && (
         <div className="flex flex-col gap-2 pb-3 border-b border-[var(--rule-medium)]">
           <div className="flex items-center justify-between text-xs">
@@ -546,7 +573,9 @@ export default function CalendarDaySidebar({
       ) : !isFiltered && selectedDayAbsences.length === 0 ? (
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--rule-hairline)] text-xs">
           <span className="text-[var(--ink-muted)]">
-            Fecha libre sin exámenes ni entregas.
+            {schoolMarkers.length > 0
+              ? 'Día marcado en el calendario escolar.'
+              : 'Fecha libre sin exámenes ni entregas.'}
           </span>
           <button
             type="button"

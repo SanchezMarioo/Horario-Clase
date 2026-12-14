@@ -233,13 +233,14 @@ export function CalendarSyncExplorer({
             <button
               type="button"
               onClick={() => setScope('all')}
+              title="Incluye exámenes, entregas, proyectos, festivos y vacaciones escolares"
               className={`px-3 py-1.5 text-xs font-semibold rounded-[2px] border transition-colors cursor-pointer ${
                 scope === 'all'
                   ? 'bg-[var(--ink-primary)] text-[var(--bg-panel)] border-[var(--ink-primary)]'
                   : 'bg-[var(--bg-panel)] border-[var(--rule-medium)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
               }`}
             >
-              Todos los eventos
+              Todo (y festivos)
             </button>
           </div>
         </div>

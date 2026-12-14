@@ -4,11 +4,13 @@ export interface ICloudSyncableEvent {
   type: string;
   subjectId: string;
   date: string; // YYYY-MM-DD
+  endDate?: string | null; // YYYY-MM-DD inclusivo para eventos de varios días
   time: string | null; // HH:mm o null
   description: string | null;
   priority: string;
   completed: boolean;
   isOfficial: boolean;
+  disableAlarm?: boolean;
   createdAt: Date;
   updatedAt: Date;
   icloudUid?: string | null;
@@ -34,7 +36,18 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   assignment: 'Tarea',
   project: 'Proyecto',
   reminder: 'Aviso',
+  holiday: 'Festivo',
+  'non-teaching': 'Día no lectivo',
+  vacation: 'Vacaciones',
+  milestone: 'Curso DM2A',
 };
+
+const SCHOOL_CALENDAR_TYPES = new Set([
+  'holiday',
+  'non-teaching',
+  'vacation',
+  'milestone',
+]);
 
 const PRIORITY_LABELS: Record<string, string> = {
   high: 'Alta',
@@ -237,7 +250,7 @@ export function buildIcsSummary(
     if (!/\bexamen\b/i.test(trimmedTitle)) {
       bodyTitle = `Examen · ${trimmedTitle}`;
     }
-  } else {
+  } else if (event.type !== 'milestone') {
     bodyTitle = `${typeLabel} · ${trimmedTitle}`;
   }
 
@@ -260,10 +273,12 @@ export function buildIcsDescription(
   }
 
   lines.push(`Tipo: ${EVENT_TYPE_LABELS[event.type] || event.type}`);
-  lines.push(`Prioridad: ${PRIORITY_LABELS[event.priority] || event.priority}`);
-  lines.push(`Estado: ${event.completed ? 'Completado' : 'Pendiente'}`);
+  if (!SCHOOL_CALENDAR_TYPES.has(event.type)) {
+    lines.push(`Prioridad: ${PRIORITY_LABELS[event.priority] || event.priority}`);
+    lines.push(`Estado: ${event.completed ? 'Completado' : 'Pendiente'}`);
+  }
   if (event.isOfficial) {
-    lines.push('Evento oficial de DM2A');
+    lines.push('Calendario oficial de DM2A');
   }
 
   const userDescription = event.description?.trim();
@@ -331,7 +346,9 @@ function buildVEventLines(
 
   if (isAllDay) {
     const startCompact = event.date.replaceAll('-', '');
-    const endCompact = addDaysToIsoDate(event.date, 1).replaceAll('-', '');
+    const inclusiveEnd =
+      event.endDate && event.endDate >= event.date ? event.endDate : event.date;
+    const endCompact = addDaysToIsoDate(inclusiveEnd, 1).replaceAll('-', '');
     lines.push(`DTSTART;VALUE=DATE:${startCompact}`);
     lines.push(`DTEND;VALUE=DATE:${endCompact}`);
     lines.push('X-MICROSOFT-CDO-ALLDAYEVENT:TRUE');
@@ -352,15 +369,17 @@ function buildVEventLines(
     lines.push(`DTEND:${formatUtcIcsTimestamp(endUtc)}`);
   }
 
+  const isTransparent = event.completed || SCHOOL_CALENDAR_TYPES.has(event.type);
+
   lines.push(
     `SUMMARY:${escapeIcsText(summary)}`,
     `DESCRIPTION:${escapeIcsText(description)}`,
     `CATEGORIES:DM2A,${escapeIcsText(typeLabel)}`,
     'STATUS:CONFIRMED',
-    event.completed ? 'TRANSP:TRANSPARENT' : 'TRANSP:OPAQUE'
+    isTransparent ? 'TRANSP:TRANSPARENT' : 'TRANSP:OPAQUE'
   );
 
-  if (!event.completed && reminderMinutes > 0) {
+  if (!event.completed && !event.disableAlarm && reminderMinutes > 0) {
     lines.push(
       'BEGIN:VALARM',
       'ACTION:DISPLAY',

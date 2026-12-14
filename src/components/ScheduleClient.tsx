@@ -48,6 +48,12 @@ interface ScheduleClientProps {
 export default function ScheduleClient({ initialData }: ScheduleClientProps) {
   const { userId, isLoaded } = useAuth();
   const [activeTab, setActiveTab] = useState<'horario' | 'calendario'>('horario');
+
+  useEffect(() => {
+    if (window.location.hash === '#calendario') {
+      setActiveTab('calendario');
+    }
+  }, []);
   const [activeFilter, setActiveFilter] = useState<'all' | SubjectId>('all');
   const [absences, setAbsences] = useState<AbsenceRecord[]>(initialData.absences);
   const [isAdmin, setIsAdmin] = useState<boolean>(initialData.isAdmin);
