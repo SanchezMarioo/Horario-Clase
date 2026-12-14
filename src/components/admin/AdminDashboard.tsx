@@ -298,7 +298,10 @@ export default function AdminDashboard({
 
   const icloudPendingCount = useMemo(() => {
     if (!isSuperAdmin || !initialICloudData?.hasCredentials) return 0;
-    return initialICloudData.events.filter((ev) => ev.needsSync).length;
+    return (
+      initialICloudData.events.filter((ev) => ev.needsSync).length +
+      initialICloudData.schoolEvents.filter((ev) => ev.needsSync).length
+    );
   }, [isSuperAdmin, initialICloudData]);
 
   return (

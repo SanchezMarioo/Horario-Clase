@@ -31,10 +31,21 @@ const REMINDER_OPTIONS = [
   { value: 2880, label: '2 días antes (09:00 si es día completo)' },
 ] as const;
 
+const SCHOOL_TYPE_LABELS: Record<string, string> = {
+  holiday: 'Fiesta laboral',
+  'non-teaching': 'Día no lectivo',
+  vacation: 'Vacaciones escolares',
+  milestone: 'Curso DM2A',
+};
+
 export default function ICloudSyncSection({ initialData }: ICloudSyncSectionProps) {
   const [data, setData] = useState<ICloudSyncDashboardData>(initialData);
   const [enabled, setEnabled] = useState(initialData.enabled);
   const [onlyExams, setOnlyExams] = useState(initialData.onlyExams);
+  const [includeSchoolCalendar, setIncludeSchoolCalendar] = useState(
+    initialData.includeSchoolCalendar
+  );
+  const [tableFilter, setTableFilter] = useState<'all' | 'academic' | 'school'>('all');
   const [calendarUrl, setCalendarUrl] = useState(initialData.calendarUrl ?? '');
   const [calendarName, setCalendarName] = useState(initialData.calendarName ?? '');
   const [reminderMinutes, setReminderMinutes] = useState(initialData.reminderMinutes);
@@ -49,6 +60,7 @@ export default function ICloudSyncSection({ initialData }: ICloudSyncSectionProp
     setData(initialData);
     setEnabled(initialData.enabled);
     setOnlyExams(initialData.onlyExams);
+    setIncludeSchoolCalendar(initialData.includeSchoolCalendar);
     setCalendarUrl(initialData.calendarUrl ?? '');
     setCalendarName(initialData.calendarName ?? '');
     setReminderMinutes(initialData.reminderMinutes);
@@ -97,6 +109,7 @@ export default function ICloudSyncSection({ initialData }: ICloudSyncSectionProp
       const res = await updateICloudConfigAction({
         enabled,
         onlyExams,
+        includeSchoolCalendar,
         calendarUrl: calendarUrl || null,
         calendarName: selectedCal?.displayName || calendarName || undefined,
         reminderMinutes,
@@ -166,8 +179,18 @@ export default function ICloudSyncSection({ initialData }: ICloudSyncSectionProp
     }
   };
 
-  const pendingCount = data.events.filter((ev) => ev.needsSync).length;
-  const errorCount = data.events.filter((ev) => Boolean(ev.icloudSyncError)).length;
+  const allTrackedEvents = [...data.events, ...data.schoolEvents].sort((a, b) =>
+    a.date.localeCompare(b.date)
+  );
+  const visibleEvents =
+    tableFilter === 'academic'
+      ? data.events
+      : tableFilter === 'school'
+      ? data.schoolEvents
+      : allTrackedEvents;
+
+  const pendingCount = allTrackedEvents.filter((ev) => ev.needsSync).length;
+  const errorCount = allTrackedEvents.filter((ev) => Boolean(ev.icloudSyncError)).length;
 
   return (
     <section className="flex flex-col gap-5">
@@ -326,6 +349,23 @@ export default function ICloudSyncSection({ initialData }: ICloudSyncSectionProp
               </span>
             </label>
 
+            <label className="flex items-start gap-2.5 p-2.5 rounded-[2px] bg-[var(--bg-inset)] border border-[var(--rule-hairline)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeSchoolCalendar}
+                onChange={(e) => setIncludeSchoolCalendar(e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-[var(--sig-active)] cursor-pointer"
+              />
+              <span className="flex flex-col">
+                <span className="text-xs font-semibold text-[var(--ink-primary)]">
+                  Incluir festivos y vacaciones escolares
+                </span>
+                <span className="text-[11px] text-[var(--ink-muted)]">
+                  Inicio/fin de curso (9 sep – 17 jun), fiestas laborales, no lectivos, Navidad y Semana Santa (sin avisos).
+                </span>
+              </span>
+            </label>
+
             <div>
               <label
                 htmlFor="icloud-calendar-select"
@@ -397,14 +437,14 @@ export default function ICloudSyncSection({ initialData }: ICloudSyncSectionProp
             </button>
           </form>
 
-          {data.hasCredentials && data.enabled && data.events.length > 0 && (
+          {data.hasCredentials && data.enabled && allTrackedEvents.length > 0 && (
             <button
               type="button"
               onClick={() => handleBatchSync(true)}
               disabled={isBatchSyncing || isTesting}
               className="w-full py-2 px-3 rounded-[2px] bg-[var(--bg-inset)] hover:bg-[var(--bg-elevated)] border border-[var(--rule-medium)] text-[11px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer disabled:opacity-50"
             >
-              Forzar resincronización completa ({data.events.length})
+              Forzar resincronización completa ({allTrackedEvents.length})
             </button>
           )}
         </div>
@@ -414,18 +454,54 @@ export default function ICloudSyncSection({ initialData }: ICloudSyncSectionProp
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-[var(--ink-primary)] m-0">
-                {data.onlyExams ? 'Exámenes en agenda' : 'Eventos en agenda'} ({data.events.length})
+                Eventos sincronizables ({visibleEvents.length})
               </h3>
               <p className="text-xs text-[var(--ink-muted)] mt-0.5 m-0">
                 Estado de sincronización en tu iCloud · {pendingCount} pendiente(s)
                 {errorCount > 0 ? ` · ${errorCount} con error` : ''}
               </p>
             </div>
+
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setTableFilter('all')}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-[2px] border cursor-pointer ${
+                  tableFilter === 'all'
+                    ? 'bg-[var(--ink-primary)] text-[var(--bg-panel)] border-[var(--ink-primary)]'
+                    : 'bg-[var(--bg-panel)] text-[var(--ink-secondary)] border-[var(--rule-medium)]'
+                }`}
+              >
+                Todo ({allTrackedEvents.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setTableFilter('academic')}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-[2px] border cursor-pointer ${
+                  tableFilter === 'academic'
+                    ? 'bg-[var(--ink-primary)] text-[var(--bg-panel)] border-[var(--ink-primary)]'
+                    : 'bg-[var(--bg-panel)] text-[var(--ink-secondary)] border-[var(--rule-medium)]'
+                }`}
+              >
+                {data.onlyExams ? 'Exámenes' : 'Agenda'} ({data.events.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setTableFilter('school')}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-[2px] border cursor-pointer ${
+                  tableFilter === 'school'
+                    ? 'bg-[var(--ink-primary)] text-[var(--bg-panel)] border-[var(--ink-primary)]'
+                    : 'bg-[var(--bg-panel)] text-[var(--ink-secondary)] border-[var(--rule-medium)]'
+                }`}
+              >
+                Festivos ({data.schoolEvents.length})
+              </button>
+            </div>
           </div>
 
-          {data.events.length === 0 ? (
+          {visibleEvents.length === 0 ? (
             <div className="bg-[var(--bg-panel)] border border-[var(--rule-medium)] rounded-[2px] p-5 text-xs text-[var(--ink-muted)]">
-              No hay {data.onlyExams ? 'exámenes' : 'eventos'} registrados en el calendario todavía.
+              No hay eventos en esta vista todavía.
             </div>
           ) : (
             <div className="w-full overflow-x-auto bg-[var(--bg-panel)] border border-[var(--rule-medium)] rounded-[2px]">
@@ -439,18 +515,25 @@ export default function ICloudSyncSection({ initialData }: ICloudSyncSectionProp
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--rule-hairline)]">
-                  {data.events.map((ev) => {
+                  {visibleEvents.map((ev) => {
                     const mod =
                       ev.subjectId !== 'general'
                         ? SUBJECT_MAP[ev.subjectId as SubjectId]
                         : undefined;
                     const typeMeta = EVENT_TYPE_META[ev.type as keyof typeof EVENT_TYPE_META];
+                    const typeLabel =
+                      typeMeta?.label ?? SCHOOL_TYPE_LABELS[ev.type] ?? ev.type;
                     const isRowSyncing = syncingEventIds.has(ev.id);
 
                     return (
                       <tr key={ev.id} className="hover:bg-[var(--bg-elevated)] transition-colors">
                         <td className="py-2.5 px-3 font-mono-tabular text-xs text-[var(--ink-secondary)] whitespace-nowrap">
                           {formatDisplayDate(ev.date)}
+                          {ev.endDate && ev.endDate !== ev.date && (
+                            <span className="text-[var(--ink-muted)]">
+                              {' '}→ {formatDisplayDate(ev.endDate)}
+                            </span>
+                          )}
                           {ev.time && (
                             <span className="text-[var(--ink-muted)]"> · {ev.time}</span>
                           )}
@@ -462,7 +545,7 @@ export default function ICloudSyncSection({ initialData }: ICloudSyncSectionProp
                               {ev.title}
                             </span>
                             <span className="text-[11px] text-[var(--ink-muted)]">
-                              {typeMeta?.label ?? ev.type}
+                              {typeLabel}
                               {ev.completed ? ' · Completado' : ''}
                             </span>
                           </div>

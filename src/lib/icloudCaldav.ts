@@ -3,6 +3,7 @@ import { DAVClient } from 'tsdav';
 import type { DAVCalendar } from 'tsdav';
 import { prisma } from '@/lib/prisma';
 import { SUBJECT_MAP } from '@/data/scheduleData';
+import { getSchoolCalendarAsFeedEvents } from '@/data/academicCalendarData';
 import type { SubjectId } from '@/types/schedule';
 import {
   buildCalendarEventIcs,
@@ -32,6 +33,7 @@ export interface ICloudEnvCredentials {
 export interface EffectiveICloudConfig {
   enabled: boolean;
   onlyExams: boolean;
+  includeSchoolCalendar: boolean;
   calendarUrl: string | null;
   calendarName: string | null;
   reminderMinutes: number;
@@ -210,6 +212,7 @@ export async function getEffectiveICloudConfig(): Promise<EffectiveICloudConfig>
     return {
       enabled: true,
       onlyExams: true,
+      includeSchoolCalendar: true,
       calendarUrl: null,
       calendarName: envCreds.defaultCalendarName || null,
       reminderMinutes: 1440,
@@ -221,6 +224,7 @@ export async function getEffectiveICloudConfig(): Promise<EffectiveICloudConfig>
   return {
     enabled: row.enabled,
     onlyExams: row.onlyExams,
+    includeSchoolCalendar: row.includeSchoolCalendar,
     calendarUrl: row.calendarUrl && isAllowedICloudUrl(row.calendarUrl) ? row.calendarUrl : null,
     calendarName: row.calendarName || envCreds.defaultCalendarName || null,
     reminderMinutes: row.reminderMinutes,
@@ -317,6 +321,7 @@ async function resolveTargetCalendar(
       id: ICLOUD_CONFIG_ID,
       enabled: config.enabled,
       onlyExams: config.onlyExams,
+      includeSchoolCalendar: config.includeSchoolCalendar,
       calendarUrl: chosen.url,
       calendarName: chosen.displayName,
       reminderMinutes: config.reminderMinutes,
@@ -420,6 +425,84 @@ export type AcademicEventWithICloud = ICloudSyncableEvent & {
   icloudSyncError?: string | null;
 };
 
+async function upsertICalObjectToCalendar(params: {
+  creds: ICloudEnvCredentials;
+  config: EffectiveICloudConfig;
+  client: DAVClient;
+  filename: string;
+  iCalString: string;
+  existingObjectUrl?: string | null;
+  existingEtag?: string | null;
+}): Promise<{ objectUrl: string; etag: string | null }> {
+  const { creds, config, client, filename, iCalString, existingObjectUrl, existingEtag } = params;
+  let target = await resolveTargetCalendar(creds, config, false);
+  let finalObjectUrl = '';
+  let response: Response;
+
+  const existingUrl =
+    existingObjectUrl && isAllowedICloudUrl(existingObjectUrl) ? existingObjectUrl : null;
+  const isSameCalendar = Boolean(
+    existingUrl && existingUrl.startsWith(ensureTrailingSlash(target.url))
+  );
+
+  if (existingUrl && isSameCalendar) {
+    finalObjectUrl = existingUrl;
+    response = await client.updateCalendarObject({
+      calendarObject: {
+        url: existingUrl,
+        data: iCalString,
+        etag: existingEtag || undefined,
+      },
+    });
+
+    if (response.status === 412) {
+      response = await client.updateCalendarObject({
+        calendarObject: {
+          url: existingUrl,
+          data: iCalString,
+        },
+      });
+    }
+
+    // Si fue borrado en el iPhone o dejó de existir, volver a crearlo en el calendario configurado.
+    if (response.status === 404 || response.status === 410) {
+      const created = await putEventToCalendar(client, target.url, filename, iCalString);
+      response = created.response;
+      finalObjectUrl = created.objectUrl;
+    }
+  } else {
+    // Si el superadmin cambió de calendario destino, eliminar la copia del calendario anterior.
+    if (existingUrl) {
+      try {
+        await deleteObjectIgnoringMissing(client, existingUrl, existingEtag);
+      } catch (moveErr) {
+        console.warn('No se pudo retirar el evento del calendario anterior de iCloud:', moveErr);
+      }
+    }
+
+    const created = await putEventToCalendar(client, target.url, filename, iCalString);
+    response = created.response;
+    finalObjectUrl = created.objectUrl;
+
+    // Si el calendarUrl cacheado dejó de existir en iCloud, redescubrir una vez y reintentar.
+    if (response.status === 404 || response.status === 410) {
+      target = await resolveTargetCalendar(creds, config, true);
+      const retried = await putEventToCalendar(client, target.url, filename, iCalString);
+      response = retried.response;
+      finalObjectUrl = retried.objectUrl;
+    }
+  }
+
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status} ${response.statusText}`);
+  }
+
+  return {
+    objectUrl: finalObjectUrl,
+    etag: normalizeEtag(response.headers.get('etag')),
+  };
+}
+
 /**
  * Sincroniza (crea, actualiza o retira si ya no aplica) un AcademicEvent con iCloud CalDAV.
  * Nunca lanza excepciones para no bloquear la operación principal en PostgreSQL.
@@ -473,86 +556,30 @@ export async function syncAcademicEventToICloud(
   });
 
   try {
-    let target = await resolveTargetCalendar(creds, config, false);
-    let finalObjectUrl = '';
-    let response: Response;
-
-    const existingUrl =
-      event.icloudObjectUrl && isAllowedICloudUrl(event.icloudObjectUrl)
-        ? event.icloudObjectUrl
-        : null;
-    const isSameCalendar = Boolean(
-      existingUrl && existingUrl.startsWith(ensureTrailingSlash(target.url))
-    );
-
-    if (existingUrl && isSameCalendar) {
-      finalObjectUrl = existingUrl;
-      response = await client.updateCalendarObject({
-        calendarObject: {
-          url: existingUrl,
-          data: iCalString,
-          etag: event.icloudEtag || undefined,
-        },
-      });
-
-      if (response.status === 412) {
-        response = await client.updateCalendarObject({
-          calendarObject: {
-            url: existingUrl,
-            data: iCalString,
-          },
-        });
-      }
-
-      // Si fue borrado en el iPhone o dejó de existir, volver a crearlo en el calendario configurado.
-      if (response.status === 404 || response.status === 410) {
-        const created = await putEventToCalendar(client, target.url, filename, iCalString);
-        response = created.response;
-        finalObjectUrl = created.objectUrl;
-      }
-    } else {
-      // Si el superadmin cambió de calendario destino, eliminar la copia del calendario anterior.
-      if (existingUrl) {
-        try {
-          await deleteObjectIgnoringMissing(client, existingUrl, event.icloudEtag);
-        } catch (moveErr) {
-          console.warn('No se pudo retirar el evento del calendario anterior de iCloud:', moveErr);
-        }
-      }
-
-      const created = await putEventToCalendar(client, target.url, filename, iCalString);
-      response = created.response;
-      finalObjectUrl = created.objectUrl;
-
-      // Si el calendarUrl cacheado dejó de existir en iCloud, redescubrir una vez y reintentar.
-      if (response.status === 404 || response.status === 410) {
-        target = await resolveTargetCalendar(creds, config, true);
-        const retried = await putEventToCalendar(client, target.url, filename, iCalString);
-        response = retried.response;
-        finalObjectUrl = retried.objectUrl;
-      }
-    }
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status} ${response.statusText}`);
-    }
+    const { objectUrl, etag } = await upsertICalObjectToCalendar({
+      creds,
+      config,
+      client,
+      filename,
+      iCalString,
+      existingObjectUrl: event.icloudObjectUrl,
+      existingEtag: event.icloudEtag,
+    });
 
     const now = new Date();
-    const newEtag = normalizeEtag(response.headers.get('etag'));
-
     await prisma.academicEvent.update({
       where: { id: event.id },
       data: {
         icloudUid: uid,
-        icloudObjectUrl: finalObjectUrl,
-        icloudEtag: newEtag,
+        icloudObjectUrl: objectUrl,
+        icloudEtag: etag,
         icloudSyncedAt: now,
         icloudSyncError: null,
       },
     });
 
     await recordSyncMetadata({ lastSyncAt: now, lastSyncError: null });
-    return { status: 'synced', objectUrl: finalObjectUrl };
+    return { status: 'synced', objectUrl };
   } catch (error) {
     const safeMessage = toSafeICloudErrorMessage(error);
     console.error('Error sincronizando evento con iCloud CalDAV:', error);
@@ -564,6 +591,112 @@ export async function syncAcademicEventToICloud(
       });
     } catch (dbErr) {
       console.error('Error guardando icloudSyncError:', dbErr);
+    }
+
+    await recordSyncMetadata({ lastSyncError: safeMessage });
+    return { status: 'error', error: safeMessage };
+  }
+}
+
+/**
+ * Sincroniza un festivo, día no lectivo o periodo de vacaciones del calendario escolar oficial con iCloud CalDAV.
+ */
+export async function syncSchoolEventToICloud(
+  entryId: string,
+  preloadedConfig?: EffectiveICloudConfig,
+  preloadedRow?: { objectUrl: string | null; etag: string | null } | null
+): Promise<SingleEventSyncOutcome> {
+  const schoolEvent = getSchoolCalendarAsFeedEvents().find((e) => e.id === entryId);
+  if (!schoolEvent) {
+    return { status: 'skipped' };
+  }
+
+  const creds = getICloudCredentials();
+  if (!creds.configured) {
+    return { status: 'unconfigured' };
+  }
+
+  const config = preloadedConfig ?? (await getEffectiveICloudConfig());
+  const existingRow =
+    preloadedRow !== undefined
+      ? preloadedRow
+      : await prisma.iCloudSchoolEventSync.findUnique({
+          where: { entryId },
+          select: { objectUrl: true, etag: true },
+        });
+
+  const client = createICloudDavClient(creds.email, creds.appPassword);
+
+  if (!config.enabled || !config.includeSchoolCalendar) {
+    if (config.enabled && existingRow?.objectUrl && isAllowedICloudUrl(existingRow.objectUrl)) {
+      try {
+        const res = await deleteObjectIgnoringMissing(
+          client,
+          existingRow.objectUrl,
+          existingRow.etag
+        );
+        if (res.ok || res.status === 404 || res.status === 410) {
+          await prisma.iCloudSchoolEventSync.delete({ where: { entryId } });
+          return { status: 'deleted' };
+        }
+      } catch (err) {
+        console.error('Error retirando evento escolar de iCloud:', err);
+      }
+    }
+    return { status: 'skipped' };
+  }
+
+  const uid = getEventIcloudUid(schoolEvent);
+  const filename = getEventIcloudFilename(uid);
+  const iCalString = buildCalendarEventIcs(schoolEvent, {
+    timezone: creds.timezone,
+    reminderMinutes: 0,
+    subjectInfo: null,
+  });
+
+  try {
+    const { objectUrl, etag } = await upsertICalObjectToCalendar({
+      creds,
+      config,
+      client,
+      filename,
+      iCalString,
+      existingObjectUrl: existingRow?.objectUrl,
+      existingEtag: existingRow?.etag,
+    });
+
+    const now = new Date();
+    await prisma.iCloudSchoolEventSync.upsert({
+      where: { entryId },
+      update: {
+        objectUrl,
+        etag,
+        syncedAt: now,
+        syncError: null,
+      },
+      create: {
+        entryId,
+        objectUrl,
+        etag,
+        syncedAt: now,
+        syncError: null,
+      },
+    });
+
+    await recordSyncMetadata({ lastSyncAt: now, lastSyncError: null });
+    return { status: 'synced', objectUrl };
+  } catch (error) {
+    const safeMessage = toSafeICloudErrorMessage(error);
+    console.error('Error sincronizando evento escolar con iCloud CalDAV:', error);
+
+    try {
+      await prisma.iCloudSchoolEventSync.upsert({
+        where: { entryId },
+        update: { syncError: safeMessage },
+        create: { entryId, syncError: safeMessage },
+      });
+    } catch (dbErr) {
+      console.error('Error guardando syncError escolar:', dbErr);
     }
 
     await recordSyncMetadata({ lastSyncError: safeMessage });
@@ -650,12 +783,26 @@ export async function syncPendingEventsBatchToICloud(options?: {
   await resolveTargetCalendar(creds, config, false);
   const freshConfig = await getEffectiveICloudConfig();
 
-  const events = await prisma.academicEvent.findMany({
-    where: freshConfig.onlyExams ? { type: 'exam' } : undefined,
-    orderBy: [{ date: 'asc' }, { time: 'asc' }],
-    take: 250,
-    select: EVENT_ICLOUD_SELECT,
-  });
+  const [events, schoolSyncRows] = await Promise.all([
+    prisma.academicEvent.findMany({
+      where: freshConfig.onlyExams ? { type: 'exam' } : undefined,
+      orderBy: [{ date: 'asc' }, { time: 'asc' }],
+      take: 250,
+      select: EVENT_ICLOUD_SELECT,
+    }),
+    prisma.iCloudSchoolEventSync.findMany({
+      select: {
+        entryId: true,
+        objectUrl: true,
+        etag: true,
+        syncedAt: true,
+        syncError: true,
+      },
+    }),
+  ]);
+
+  const schoolSyncMap = new Map(schoolSyncRows.map((row) => [row.entryId, row]));
+  const schoolFeedEvents = getSchoolCalendarAsFeedEvents();
 
   const targets = options?.forceAll
     ? events
@@ -683,8 +830,46 @@ export async function syncPendingEventsBatchToICloud(options?: {
     }
   }
 
+  if (freshConfig.includeSchoolCalendar) {
+    for (const schoolEv of schoolFeedEvents) {
+      const existing = schoolSyncMap.get(schoolEv.id) ?? null;
+      const needsSync =
+        options?.forceAll ||
+        !existing?.syncedAt ||
+        Boolean(existing.syncError);
+
+      if (!needsSync) {
+        skippedCount++;
+        continue;
+      }
+
+      const result = await syncSchoolEventToICloud(schoolEv.id, freshConfig, existing);
+      if (result.status === 'synced' || result.status === 'deleted') {
+        syncedCount++;
+      } else if (result.status === 'error') {
+        failedCount++;
+        lastError = result.error;
+      } else {
+        skippedCount++;
+      }
+    }
+  } else {
+    // Si el superadmin desactivó festivos/vacaciones y tenía copias previas en iCloud, retirarlas.
+    for (const row of schoolSyncRows) {
+      if (!row.objectUrl) continue;
+      const result = await syncSchoolEventToICloud(row.entryId, freshConfig, row);
+      if (result.status === 'deleted') {
+        syncedCount++;
+      } else if (result.status === 'error') {
+        failedCount++;
+        lastError = result.error;
+      }
+    }
+  }
+
   return {
-    totalChecked: events.length,
+    totalChecked:
+      events.length + (freshConfig.includeSchoolCalendar ? schoolFeedEvents.length : 0),
     syncedCount,
     failedCount,
     skippedCount,
@@ -699,23 +884,54 @@ export async function fetchICloudDashboardData(): Promise<ICloudSyncDashboardDat
   const creds = getICloudCredentials();
   const config = await getEffectiveICloudConfig();
 
-  const events = await prisma.academicEvent.findMany({
-    where: config.onlyExams ? { type: 'exam' } : undefined,
-    orderBy: [{ date: 'asc' }, { time: 'asc' }],
-    take: 150,
-    select: {
-      id: true,
-      title: true,
-      type: true,
-      subjectId: true,
-      date: true,
-      time: true,
-      completed: true,
-      icloudSyncedAt: true,
-      icloudSyncError: true,
-      updatedAt: true,
-    },
-  });
+  const [events, schoolSyncRows] = await Promise.all([
+    prisma.academicEvent.findMany({
+      where: config.onlyExams ? { type: 'exam' } : undefined,
+      orderBy: [{ date: 'asc' }, { time: 'asc' }],
+      take: 150,
+      select: {
+        id: true,
+        title: true,
+        type: true,
+        subjectId: true,
+        date: true,
+        time: true,
+        completed: true,
+        icloudSyncedAt: true,
+        icloudSyncError: true,
+        updatedAt: true,
+      },
+    }),
+    prisma.iCloudSchoolEventSync.findMany({
+      select: {
+        entryId: true,
+        syncedAt: true,
+        syncError: true,
+      },
+    }),
+  ]);
+
+  const schoolSyncMap = new Map(schoolSyncRows.map((row) => [row.entryId, row]));
+  const schoolEvents = config.includeSchoolCalendar
+    ? getSchoolCalendarAsFeedEvents().map((ev) => {
+        const state = schoolSyncMap.get(ev.id);
+        const needsSync = !state?.syncedAt || Boolean(state.syncError);
+        return {
+          id: ev.id,
+          title: ev.title,
+          type: ev.type,
+          subjectId: ev.subjectId,
+          date: ev.date,
+          endDate: ev.endDate ?? null,
+          time: null,
+          completed: false,
+          isSchoolCalendar: true,
+          icloudSyncedAt: state?.syncedAt ? state.syncedAt.toISOString() : null,
+          icloudSyncError: state?.syncError ?? null,
+          needsSync,
+        };
+      })
+    : [];
 
   return {
     hasCredentials: creds.configured,
@@ -723,6 +939,7 @@ export async function fetchICloudDashboardData(): Promise<ICloudSyncDashboardDat
     timezone: creds.timezone,
     enabled: config.enabled,
     onlyExams: config.onlyExams,
+    includeSchoolCalendar: config.includeSchoolCalendar,
     calendarUrl: config.calendarUrl,
     calendarName: config.calendarName,
     reminderMinutes: config.reminderMinutes,
@@ -743,5 +960,6 @@ export async function fetchICloudDashboardData(): Promise<ICloudSyncDashboardDat
         Boolean(ev.icloudSyncError) ||
         ev.updatedAt.getTime() > ev.icloudSyncedAt.getTime() + 1000,
     })),
+    schoolEvents,
   };
 }

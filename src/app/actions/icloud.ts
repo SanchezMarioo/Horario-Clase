@@ -19,7 +19,9 @@ import {
   isAllowedICloudUrl,
   syncAcademicEventToICloud,
   syncPendingEventsBatchToICloud,
+  syncSchoolEventToICloud,
 } from '@/lib/icloudCaldav';
+import { getSchoolCalendarAsFeedEvents } from '@/data/academicCalendarData';
 import type { ActionResult } from '@/types/actions';
 import type {
   ICloudBatchSyncResult,
@@ -30,6 +32,7 @@ import type {
 const updateICloudConfigSchema = z.object({
   enabled: z.boolean(),
   onlyExams: z.boolean(),
+  includeSchoolCalendar: z.boolean().default(true),
   calendarUrl: z
     .string()
     .trim()
@@ -135,6 +138,7 @@ export async function testICloudConnectionAction(): Promise<
         id: 'default',
         enabled: currentConfig.enabled,
         onlyExams: currentConfig.onlyExams,
+        includeSchoolCalendar: currentConfig.includeSchoolCalendar,
         calendarUrl: selected.url,
         calendarName: selected.displayName,
         reminderMinutes: currentConfig.reminderMinutes,
@@ -170,6 +174,7 @@ export async function updateICloudConfigAction(
       update: {
         enabled: parsed.enabled,
         onlyExams: parsed.onlyExams,
+        includeSchoolCalendar: parsed.includeSchoolCalendar,
         calendarUrl: normalizedUrl,
         calendarName: parsed.calendarName ?? null,
         reminderMinutes: parsed.reminderMinutes,
@@ -179,6 +184,7 @@ export async function updateICloudConfigAction(
         id: 'default',
         enabled: parsed.enabled,
         onlyExams: parsed.onlyExams,
+        includeSchoolCalendar: parsed.includeSchoolCalendar,
         calendarUrl: normalizedUrl,
         calendarName: parsed.calendarName ?? null,
         reminderMinutes: parsed.reminderMinutes,
@@ -235,6 +241,33 @@ export async function syncSingleEventToICloudAction(
   return runActionWithMessage(async () => {
     await verifySuperAdminAuth({ key: 'icloud:sync-one', max: 30 });
     const safeId = cuidOrIdSchema.parse(eventId);
+
+    if (safeId.startsWith('school-')) {
+      const schoolEvent = getSchoolCalendarAsFeedEvents().find((e) => e.id === safeId);
+      if (!schoolEvent) {
+        throw new PublicActionError('Evento escolar no encontrado.');
+      }
+
+      const outcome = await syncSchoolEventToICloud(safeId);
+      revalidatePath('/admin');
+
+      if (outcome.status === 'unconfigured') {
+        throw new PublicActionError(
+          'Faltan ICLOUD_EMAIL o ICLOUD_APP_PASSWORD en el servidor.'
+        );
+      }
+      if (outcome.status === 'error') {
+        throw new PublicActionError(outcome.error);
+      }
+
+      return {
+        data: { status: outcome.status },
+        message:
+          outcome.status === 'synced'
+            ? `"${schoolEvent.title}" enviado a tu calendario de iCloud.`
+            : `"${schoolEvent.title}" omitido según las preferencias actuales.`,
+      };
+    }
 
     const event = await prisma.academicEvent.findUnique({
       where: { id: safeId },

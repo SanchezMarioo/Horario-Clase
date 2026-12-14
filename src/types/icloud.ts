@@ -10,8 +10,10 @@ export interface ICloudSyncEventStatus {
   type: string;
   subjectId: string;
   date: string;
+  endDate?: string | null;
   time: string | null;
   completed: boolean;
+  isSchoolCalendar?: boolean;
   icloudSyncedAt: string | null;
   icloudSyncError: string | null;
   needsSync: boolean;
@@ -23,12 +25,14 @@ export interface ICloudSyncDashboardData {
   timezone: string;
   enabled: boolean;
   onlyExams: boolean;
+  includeSchoolCalendar: boolean;
   calendarUrl: string | null;
   calendarName: string | null;
   reminderMinutes: number;
   lastSyncAt: string | null;
   lastSyncError: string | null;
   events: ICloudSyncEventStatus[];
+  schoolEvents: ICloudSyncEventStatus[];
 }
 
 export interface ICloudBatchSyncResult {

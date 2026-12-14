@@ -241,3 +241,33 @@ test('buildCalendarFeedIcs supports multi-day vacation spans and disableAlarm wi
   assert.match(unfolded, /TRANSP:TRANSPARENT/);
   assert.doesNotMatch(unfolded, /BEGIN:VALARM/);
 });
+
+test('buildCalendarEventIcs generates multi-day vacation VEVENT for CalDAV PUT without VALARM', () => {
+  const ics = buildCalendarEventIcs(
+    {
+      id: 'school-navidad-2026',
+      title: 'Vacaciones de Navidad',
+      type: 'vacation',
+      subjectId: 'general',
+      date: '2026-12-23',
+      endDate: '2027-01-10',
+      time: null,
+      description: 'Vacaciones escolares del 23 de diciembre al 10 de enero.',
+      priority: 'medium',
+      completed: false,
+      isOfficial: true,
+      disableAlarm: true,
+      createdAt: new Date('2026-09-01T08:00:00.000Z'),
+      updatedAt: new Date('2026-09-01T08:00:00.000Z'),
+      icloudUid: 'dm2a-school-navidad-2026@horario-clase',
+    },
+    { timezone: 'Europe/Madrid', reminderMinutes: 0 }
+  );
+
+  const unfolded = ics.replace(/\r\n /g, '');
+  assert.match(unfolded, /UID:dm2a-school-navidad-2026@horario-clase/);
+  assert.match(unfolded, /DTSTART;VALUE=DATE:20261223/);
+  assert.match(unfolded, /DTEND;VALUE=DATE:20270111/);
+  assert.match(unfolded, /SUMMARY:\[DM2A\] Vacaciones · Vacaciones de Navidad/);
+  assert.doesNotMatch(unfolded, /BEGIN:VALARM/);
+});
